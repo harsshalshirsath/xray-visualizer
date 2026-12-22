@@ -1,0 +1,33 @@
+export const ABOUT = `<h2>About and limits</h2>
+<p><b>For learning only.</b> This is not a medical device. Do not use it to diagnose or treat anyone.</p>
+<p>Your pictures and scans are opened inside your browser. They are not uploaded anywhere.</p>
+<h3>What works</h3>
+<ul>
+<li><b>Hand and wrist X-rays.</b> The app finds the hand and places all 29 bones by itself. It works best on a straight front view of the whole hand. Check the outlines and drag any bone that is off.</li>
+<li><b>Forearm, lower leg and thigh X-rays.</b> You place each bone yourself with two dots.</li>
+<li><b>Breaks.</b> You trace the break on the film. The 3D bone is then cut along that line, and moves as far as you drag it.</li>
+<li><b>CT and MRI.</b> The samples have named parts. Your own CT, MRI or cone beam CT opens as slices and a 3D view, but without names.</li>
+</ul>
+<h3>What it does not do</h3>
+<ul>
+<li>It does not find breaks, or any other disease or injury, for you.</li>
+<li>It does not handle X-rays of the chest, skull, spine, foot or teeth. Those need a CT for a true 3D view.</li>
+<li>It does not name the parts of your own CT or MRI.</li>
+</ul>
+<h3>What one X-ray cannot show</h3>
+<ul>
+<li><b>Depth.</b> Tilt towards the palm or the back of the hand needs a side view. How the break runs through the bone, front to back, is a guess unless you set it.</li>
+<li><b>The patient’s own bone shape.</b> The bones come from one reference adult, fitted in length, width and direction. Children’s growth plates are not shown.</li>
+<li><b>Real size.</b> Unless the file is a DICOM with a scale, millimetres are estimated from average adult bones.</li>
+<li><b>Left or right.</b> A right hand from behind looks the same as a left hand from the palm. Read the marker on the film.</li>
+</ul>
+<h3>Codes and healing times</h3>
+<p>The AO/OTA code gives the bone and the part of it that is broken. The full type needs a trained reader. Healing times are published ranges, linked next to each answer. They are not a prediction for one patient.</p>
+<h3>Sources</h3>
+<ul>
+<li>Bones, brain regions, heart and teeth: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>. Simplified, moved and recoloured for this app.</li>
+<li>X-rays: <a href="https://doi.org/10.6084/m9.figshare.22363012">FracAtlas</a>, Abedeen et al. 2023, CC BY 4.0. Made smaller. The break lines and measurements were added by eye while building this app and were not checked by a radiologist.</li>
+<li>CT scans and their named parts: <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset v2</a>, Wasserthal et al. 2023, CC BY 4.0. Cropped, made coarser, and turned into 3D surfaces.</li>
+<li>Brain MRI: <a href="https://openneuro.org/datasets/ds000001">OpenNeuro ds000001</a>, Schonberg et al. 2012, public domain (CC0). The face was removed by the dataset’s authors.</li>
+<li>Software: three.js, MediaPipe, NiiVue, dcm2niix, delaunator and robust-predicates. Their licences are in the code.</li>
+</ul>`;

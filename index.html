@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>X-ray Visualizer</title>
+<meta name="description" content="Turn a hand or wrist X-ray into a named, true-shape 3D view of the bones and the break. Open CT and MRI scans in 3D. Everything runs in your browser.">
+<meta name="theme-color" content="#14171b">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body data-mode="basic" data-tab="xray">
+<header>
+  <h1>X-ray Visualizer</h1>
+  <nav aria-label="Scan type"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button></nav>
+  <div class="grow"></div>
+  <button type="button" class="link" id="about">About and limits</button>
+  <div class="seg" role="group" aria-label="Level of detail"><button type="button" data-mode-to="basic">Basic</button><button type="button" data-mode-to="advanced">Advanced</button></div>
+</header>
+
+<main id="xray">
+  <section class="pane" id="film-pane" aria-label="X-ray">
+    <div class="bar">
+      <div class="thumbs" id="samples" role="group" aria-label="Sample X-rays"></div>
+      <div class="grow"></div>
+      <label class="btn primary" for="file">Upload X-ray</label><input id="file" type="file" accept="image/*,.dcm,application/dicom" class="sr">
+    </div>
+    <div class="stage" id="film"><div class="over"><button type="button" class="btn quiet" id="outlines" aria-pressed="true">Outlines</button><button type="button" class="btn quiet" id="film-fit">Whole film</button></div></div>
+    <div class="msg" id="film-msg" role="status" hidden></div>
+    <div class="bar foot">
+      <div class="seg" id="film-tabs" role="group" aria-label="Which X-ray" hidden><button type="button" data-film="front" aria-pressed="true">Front view</button><button type="button" data-film="side" aria-pressed="false">Side view</button></div>
+      <button type="button" class="btn" id="trace">Mark the break</button>
+      <button type="button" class="btn" id="move" hidden>Move the loose piece</button>
+      <button type="button" class="btn adv" id="adjust">Adjust a bone</button>
+    </div>
+  </section>
+
+  <section class="pane" id="three-pane" aria-label="3D bones">
+    <div class="bar">
+      <div class="seg" id="views" role="group" aria-label="Camera"><button type="button" data-view="film">As X-ray</button><button type="button" data-view="back">Other side</button><button type="button" data-view="side">Side</button><button type="button" data-view="break" id="view-break">Break</button></div>
+      <div class="grow"></div>
+      <button type="button" class="btn quiet" id="open-break" aria-pressed="false" hidden>Open the break</button>
+      <button type="button" class="btn quiet" id="names" aria-pressed="true">Names</button>
+      <button type="button" class="btn quiet" id="backdrop" aria-pressed="false">X-ray behind</button>
+    </div>
+    <div class="stage" id="three"></div>
+    <div id="card" aria-live="polite"></div>
+  </section>
+
+  <aside id="panel" aria-label="Advanced controls">
+    <div class="tabs" role="tablist"><button role="tab" type="button" data-panel="bones">Bones</button><button role="tab" type="button" data-panel="break">Break</button><button role="tab" type="button" data-panel="healing">Healing</button><button role="tab" type="button" data-panel="image">Image</button></div>
+    <div id="panel-body"></div>
+  </aside>
+</main>
+
+<main id="scan" hidden></main>
+
+<div id="drop" hidden>Drop the X-ray to open it</div>
+<dialog id="dlg"><form method="dialog"><button class="x" aria-label="Close">Close</button></form><div id="dlg-body"></div></dialog>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
