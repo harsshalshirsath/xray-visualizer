@@ -1,0 +1,58 @@
+# X-ray Visualizer
+
+Turn a hand or wrist X-ray into a named 3D view of the bones and the break, and explore CT and MRI scans in 3D. Everything runs in the browser. Pictures and scans are never uploaded.
+
+**For learning only. Not a medical device.**
+
+![The app showing a broken wrist](docs/screen.jpg)
+
+## Run it
+
+```bash
+python3 -m http.server 8765 --directory public
+```
+
+Then open http://localhost:8765. There is nothing to install or build.
+
+## What it does
+
+**X-ray tab**
+
+- *Basic:* open an X-ray and see the bones in 3D, each with its name. Trace the break and the 3D bone is cut along that line.
+- *Advanced:* move, tilt and gap the loose piece in millimetres and degrees, measure tilt on a side view, adjust any bone, isolate or spread bones, change brightness and contrast, see healing time by age, region, activity and other risks, and save the case.
+- Four real fracture X-rays are included: two wrists, a thumb and a shin.
+
+**CT and MRI tab**
+
+- Real scans with named parts: chest after an accident, heart and vessels, whole spine, head and neck. Also a brain MRI.
+- Reference anatomy: 85 brain parts, 52 heart parts, 28 teeth with FDI numbers.
+- Open your own DICOM or NIfTI scan as slices and a 3D view.
+
+## What works, and what does not yet
+
+| | Status |
+|---|---|
+| Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
+| Forearm, lower leg, thigh X-ray | You place each bone with two dots |
+| X-ray of the chest, skull, spine, foot, teeth | Not supported |
+| Finding the break for you | Not supported. You trace it |
+| Your own CT, MRI or cone beam CT | Opens in 2D and 3D, without part names |
+| Finding disease or injury on any scan | Not supported |
+
+One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back of the hand, the patient's exact bone shape, or true size. The app says which numbers come from the film and which are assumed. The bones are one reference adult, fitted to the film.
+
+## What a real product still needs
+
+1. A break finder trained and tested on X-rays, with its error rate shown.
+2. A radiologist or orthopaedic surgeon to check the samples, the bone fit and the wording.
+3. A measured error for the bone placement, on many films from different hospitals, ages and hand positions.
+4. Child bones with growth plates, and more body parts.
+5. Automatic naming of parts in a user's own CT or MRI. This needs a server with a lot of memory, or a graphics card.
+6. Privacy, consent and medical device rules for the country it is used in, before any use on patients.
+
+## Folders
+
+- `public/` the whole app, plain HTML, CSS and JavaScript
+- `tools/` Python scripts that built the 3D parts from the open data
+
+Sources and licences are in [ATTRIBUTION.md](ATTRIBUTION.md).

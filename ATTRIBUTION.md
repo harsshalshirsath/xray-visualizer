@@ -1,0 +1,12 @@
+# Sources and licences
+
+| What | Where in the repo | Source | Licence | Changes made |
+|---|---|---|---|---|
+| Bones, brain regions, heart, teeth | `public/bones`, `public/scans/brain.*`, `heart.*`, `teeth.*` | BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International ([licence page](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html)) | CC BY 4.0 | Simplified, moved, recoloured, some parts renamed or joined |
+| X-rays | `public/samples` | Abedeen et al. 2023, FracAtlas ([data](https://doi.org/10.6084/m9.figshare.22363012), [paper](https://www.nature.com/articles/s41597-023-02432-4)) | CC BY 4.0 | Made smaller. Break lines, bone positions and measurements added by eye while building this app, not by a radiologist |
+| CT scans and part labels | `public/scans/chest*`, `heart-ct*`, `spine*`, `head*` | Wasserthal et al. 2023, TotalSegmentator dataset v2 small subset ([data](https://doi.org/10.5281/zenodo.10047263)). Subjects s0511, s1042, s1369 | CC BY 4.0 | Cropped, resampled to 2 mm, rounded, turned into 3D surfaces |
+| Brain MRI | `public/scans/brain-mri.nii.gz` | Schonberg et al. 2012, [OpenNeuro ds000001](https://openneuro.org/datasets/ds000001), subject 01. Face already removed by the authors | Public domain (CC0) | Resampled to 1.2 mm |
+
+Software in `public/vendor`, each with its licence file: three.js (MIT), MediaPipe Tasks Vision and its hand model (Apache 2.0), NiiVue (BSD 2-Clause, and the MIT-licensed packages bundled in it), dcm2niix (BSD), delaunator (ISC), robust-predicates (Unlicense).
+
+Healing times and fracture codes are quoted as facts with a link to each source inside the app. The AO/OTA classification itself is not reproduced.

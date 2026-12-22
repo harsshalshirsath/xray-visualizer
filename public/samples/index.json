@@ -1,0 +1,30 @@
+[
+ {
+  "title": "Displaced wrist fracture",
+  "file": "wrist-displaced.json",
+  "image": "wrist-displaced.jpg",
+  "thumb": "wrist-displaced-thumb.jpg",
+  "note": "The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line and the measurements were read by eye while building this app, not by a radiologist."
+ },
+ {
+  "title": "Impacted wrist fracture",
+  "file": "wrist-impacted.json",
+  "image": "wrist-impacted.jpg",
+  "thumb": "wrist-impacted-thumb.jpg",
+  "note": "The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line and the measurements were read by eye while building this app, not by a radiologist."
+ },
+ {
+  "title": "Thumb metacarpal base fracture",
+  "file": "thumb-base.json",
+  "image": "thumb-base.jpg",
+  "thumb": "thumb-base-thumb.jpg",
+  "note": "The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line was read by eye while building this app, not by a radiologist. There is no side view, so depth is not shown. No left or right marker could be read on the film, so a left hand is assumed."
+ },
+ {
+  "title": "Spiral tibia fracture, young patient",
+  "file": "tibia-spiral.json",
+  "image": "tibia-spiral.jpg",
+  "thumb": "tibia-spiral-thumb.jpg",
+  "note": "The growth plates are still open, so this is a child or teenager and will heal faster than the adult range. The bones shown are adult. The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line was read by eye while building this app, not by a radiologist. The film shows two limbs of the spiral; which one is in front is assumed."
+ }
+]
