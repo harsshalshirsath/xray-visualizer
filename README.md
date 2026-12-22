@@ -2,6 +2,8 @@
 
 Turn a hand or wrist X-ray into a named 3D view of the bones and the break, and explore CT and MRI scans in 3D. Everything runs in the browser. Pictures and scans are never uploaded.
 
+**Live: https://harsshalshirsath.github.io/xray-visualizer/**
+
 **For learning only. Not a medical device.**
 
 ![The app showing a broken wrist](docs/screen.jpg)
@@ -56,3 +58,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 - `tools/` Python scripts that built the 3D parts from the open data
 
 Sources and licences are in [ATTRIBUTION.md](ATTRIBUTION.md).
+
+## Publish a change
+
+Commit, push `main`, then run `tools/publish.sh`. It copies `public/` to the `gh-pages` branch, which GitHub Pages serves. The folder also works as it is on Vercel (`vercel.json` is included).
