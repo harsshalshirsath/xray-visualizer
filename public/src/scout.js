@@ -28,7 +28,7 @@ function resize(a, w, h, W, H) {
   return out;
 }
 
-export function prepare(gray, w, h) {
+export function prepare(gray, w, h, Z = 320) {
   const v = []; for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) v.push(gray[y * w + x]); v.sort((a, b) => a - b);
   const at = (p) => { const i = p / 100 * (v.length - 1), j = Math.floor(i); return v[j] + ((v[j + 1] ?? v[j]) - v[j]) * (i - j); }, lo = at(0.5), hi = at(99.8), k = 255 / Math.max(hi - lo, 1);
   const a = Float32Array.from(gray, (q) => Math.floor(Math.min(255, Math.max(0, (q - lo) * k)))), r = Z / Math.max(w, h), W = Math.max(1, Math.round(w * r)), H = Math.max(1, Math.round(h * r)), s = resize(a, w, h, W, H), ox = (Z - W) >> 1, oy = (Z - H) >> 1;

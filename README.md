@@ -20,7 +20,7 @@ Then open http://localhost:8765. There is nothing to install or build.
 
 **X-ray tab**
 
-- *Basic:* open an X-ray and see the bones in 3D, each with its name. Trace the break and the 3D bone is cut along that line.
+- *Basic:* open an X-ray and see the bones in 3D, each with its name. Likely breaks are marked on the film and cut into the 3D bone. You can also trace a break yourself.
 - *Advanced:* move, tilt and gap the loose piece in millimetres and degrees, measure tilt on a side view, adjust any bone, isolate or spread bones, change brightness and contrast, see healing time by age, region, activity and other risks, and save the case.
 - *Settings* holds every view, picture and healing-time setting in one panel. *Reset view* goes back to the start.
 - Colour views of the film: inverted, red and yellow, even brightness.
@@ -45,12 +45,11 @@ Then open http://localhost:8765. There is nothing to install or build.
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
 | Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. Body part right on 577 of 592 films kept out of training. Foot films and close-ups with too little bone get a message instead of a guess. Tap the bone ends to correct |
-| Finding a break by itself | Only clearly displaced forearm breaks, with the hand on the film. In a small test it found 1 of 8 broken forearms. The limits were set on 9 of those films, and raised no false alarm on 2 new unbroken ones |
+| Finding a break by itself | A trained model marks likely and possible breaks on limb X-rays. On FracAtlas films kept out of training it flagged 72% of 174 broken films and wrongly flagged 4% of 611 unbroken ones, and it found 64% of the single breaks. On children's wrists (GRAZPEDWRI-DX) it flagged 98%, and wrongly flagged 14%. It misses breaks. It is not run on the chest, skull or spine |
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |
 | Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
 | X-ray of the chest, skull, spine, foot, teeth | Not supported |
-| Finding the break for you | Not supported. You trace it |
 | Your own CT, MRI or cone beam CT | Opens in 2D and 3D. On a CT, up to 117 bones and organs are found and named in the browser. An MRI gets no names |
 | Finding disease or injury on any scan | Not supported |
 
@@ -58,7 +57,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 
 ## What a real product still needs
 
-1. A break finder trained and tested on X-rays, with its error rate shown.
+1. A break finder that misses fewer breaks, tested on films from several hospitals.
 2. A radiologist or orthopaedic surgeon to check the samples, the bone fit and the wording.
 3. A measured error for the bone placement, on many films from different hospitals, ages and hand positions.
 4. Child bones with growth plates, and more body parts.
