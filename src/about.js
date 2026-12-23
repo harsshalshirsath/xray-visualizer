@@ -4,8 +4,11 @@ export const ABOUT = `<h2>About and limits</h2>
 <h3>What works</h3>
 <ul>
 <li><b>Hand and wrist X-rays.</b> The app finds the hand and places all 29 bones by itself. It works best on a straight front view of the whole hand. Check the outlines and drag any bone that is off.</li>
-<li><b>Forearm, lower leg and thigh X-rays.</b> You place each bone yourself with two dots.</li>
-<li><b>Breaks.</b> You trace the break on the film. The 3D bone is then cut along that line, and moves as far as you drag it.</li>
+<li><b>Forearm, lower leg and thigh X-rays.</b> You tap both ends of each bone, and the outline then snaps to the film. Check it before you go on.</li>
+<li><b>Two views in one picture.</b> The picture can be split into a front and a side view. The side view gives the tilt and the shift towards the front or back, once you place four points on it.</li>
+<li><b>Breaks.</b> You trace the break on the film. The 3D bone is then cut along that line, and moves as far as you drag it. On a forearm, shin or thigh the app first tries to match the loose piece to the film.</li>
+<li><b>Colours.</b> Inverted, red and yellow, and even-brightness views can make a thin line easier to see. They do not add information.</li>
+<li><b>Photos of printed CT or MRI films.</b> You can straighten the sheet and look through the slices. They cannot be turned into 3D. Ask for the DICOM files instead.</li>
 <li><b>CT and MRI.</b> The samples have named parts. Your own CT, MRI or cone beam CT opens as slices and a 3D view, but without names.</li>
 </ul>
 <h3>What it does not do</h3>

@@ -21,10 +21,11 @@
   "note": "The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line was read by eye while building this app, not by a radiologist. There is no side view, so depth is not shown. No left or right marker could be read on the film, so a left hand is assumed."
  },
  {
-  "title": "Spiral tibia fracture, young patient",
+  "title": "Spiral tibia fracture, child or teenager",
   "file": "tibia-spiral.json",
   "image": "tibia-spiral.jpg",
   "thumb": "tibia-spiral-thumb.jpg",
-  "note": "The growth plates are still open, so this is a child or teenager and will heal faster than the adult range. The bones shown are adult. The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line was read by eye while building this app, not by a radiologist. The film shows two limbs of the spiral; which one is in front is assumed."
+  "alert": "This is a child or teenager’s leg: the growth plates are still open. The 3D bones are adult bones fitted to the film, so their ends look different from the X-ray, and healing is faster than the adult time shown.",
+  "note": "Both thin lines on the film are marked. They are read here as the front and back of one spiral break, and which one is in front is assumed. The front view has a radiologist’s fracture mark in the FracAtlas dataset. The exact line was read by eye while building this app, not by a radiologist."
  }
 ]

@@ -49,7 +49,15 @@ export function placedAffine(bone, placement, film, mirror) {
   return boneAffine(bone, filmToScene(film, placement.P), filmToScene(film, placement.D), placement.w ?? 1, mirror);
 }
 
+// A placement may also carry a bend: how far the bone's middle is shifted sideways and how
+// much wider it is, at evenly spaced heights. It makes the shaft follow the film exactly.
+export function bendAt(b, y) {
+  if (!b) return [0, 1];
+  const t = Math.min(b.c.length - 1, Math.max(0, (y - b.y0) / b.dy)), i = Math.min(b.c.length - 2, Math.floor(t)), f = t - i;
+  return [b.c[i] + (b.c[i + 1] - b.c[i]) * f, b.w[i] + (b.w[i + 1] - b.w[i]) * f];
+}
+
 export function outlineOnFilm(bone, placement, film, mirror) {
   const m = placedAffine(bone, placement, film, mirror);
-  return bone.outline.map(([x, y]) => sceneToFilm(film, applyAffine(m, x, y)));
+  return bone.outline.map(([x, y]) => { const [c, w] = bendAt(placement.bend, y); return sceneToFilm(film, applyAffine(m, x * w + c, y)); });
 }

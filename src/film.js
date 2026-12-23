@@ -6,6 +6,19 @@ import { boneInfo } from './info.js';
 const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
 const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return Math.abs(a / 2); };
 
+// Colour scales for the film, dark to bright. Colour adds no information, but small steps
+// in grey can be easier to see.
+const ramp = (stops) => { const t = new Uint8ClampedArray(768); for (let i = 0; i < 256; i++) { const f = i / 255 * (stops.length - 1), a = Math.min(stops.length - 2, Math.floor(f)); for (let k = 0; k < 3; k++) t[i * 3 + k] = stops[a][k] + (stops[a + 1][k] - stops[a][k]) * (f - a); } return t; };
+const TINTS = { warm: ramp([[0, 0, 0], [110, 8, 12], [214, 48, 20], [250, 150, 30], [255, 228, 90], [255, 255, 235]]) };
+
+// Evens out the brightness so that a faint line shows in both dark and bright bone.
+function evenOut(gray, w, h) {
+  const r = Math.max(6, Math.round(Math.max(w, h) / 70)), W = w + 1, I = new Float64Array(W * (h + 1)), J = new Float64Array(W * (h + 1)), out = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const v = gray[y * w + x]; a += v; b += v * v; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + a; J[(y + 1) * W + x + 1] = J[y * W + x + 1] + b; } }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1), n = (x1 - x0) * (y1 - y0), s = (M) => M[y1 * W + x1] - M[y0 * W + x1] - M[y1 * W + x0] + M[y0 * W + x0], m = s(I) / n, d = Math.sqrt(Math.max(0, s(J) / n - m * m)); out[y * w + x] = 128 + (gray[y * w + x] - m) / (d + 7) * 46 + (m - 128) * 0.25; }
+  return out;
+}
+
 export function distalDir(p) { return [p.D[0] - p.P[0], p.P[1] - p.D[1]]; }
 
 // Outline of each piece on the film, for one bone and its (first) fractures.
@@ -13,7 +26,7 @@ export function brokenOutlines(bone, placement, fractures, film, mirror) {
   const toScene = (p) => filmToScene(film, p);
   let parts = [{ poly: outlineOnFilm(bone, placement, film, mirror).map(toScene), moves: [], loose: -1 }];
   fractures.forEach((fr, i) => {
-    const surf = surfaceFor({ ...fr, rough: 0, slope: 0 }, film, distalDir(placement), 0, 1), mv = motion({ ...fr, tilt: 0, depth: 0 }, surf, 1);
+    const surf = surfaceFor({ ...fr, far: null, rough: 0, slope: 0 }, film, distalDir(placement), 0, 1), mv = motion({ ...fr, tilt: 0, depth: 0 }, surf, 1);
     const f = (p) => surf.field(p[0], p[1], 0), m = surf.o;
     let at = parts.findIndex((q) => inPoly(q.poly, m[0], m[1])); if (at < 0) at = parts.length - 1;
     const src = parts[at], near = [], far = [];
@@ -39,7 +52,7 @@ export class FilmView {
   constructor(host, events) {
     this.host = host; this.on = events; this.cv = document.createElement('canvas'); host.append(this.cv); this.ctx = this.cv.getContext('2d');
     this.shown = document.createElement('canvas'); this.level = 0; this.width = 1; this.invert = false; this.outlines = true; this.mode = 'view'; this.stroke = null; this.measure = [];
-    const c = this.cv; c.style.touchAction = 'none'; this.ptr = new Map();
+    const c = this.cv; c.style.touchAction = 'none'; this.tint = null; this.even = false; this.shaft = false; this.taps = []; this.ptr = new Map();
     c.addEventListener('pointerdown', (e) => this.down(e)); c.addEventListener('pointermove', (e) => this.move(e));
     c.addEventListener('pointerup', (e) => this.up(e)); c.addEventListener('pointercancel', (e) => this.up(e)); c.addEventListener('pointerleave', () => { if (this.hover) { this.hover = null; this.draw(); } });
     c.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomAt(this.local(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016))); }, { passive: false });
@@ -47,12 +60,12 @@ export class FilmView {
   }
 
   // model: { film, gray, bones(meta), mirror, placements, fractures, selected } supplied by the app
-  setImage(gray, w, h) { this.gray = gray; this.w = w; this.h = h; this.window(); this.fit(); }
+  setImage(gray, w, h) { this.gray = gray; this.sharp = null; this.w = w; this.h = h; this.window(); this.fit(); }
 
   window() {
-    if (!this.gray) return; const c = this.shown; c.width = this.w; c.height = this.h; const x = c.getContext('2d'), d = x.createImageData(this.w, this.h), lut = new Uint8ClampedArray(256);
+    if (!this.gray) return; const c = this.shown; c.width = this.w; c.height = this.h; const x = c.getContext('2d'), d = x.createImageData(this.w, this.h), lut = new Uint8ClampedArray(256), tint = TINTS[this.tint], src = this.even ? (this.sharp ??= evenOut(this.gray, this.w, this.h)) : this.gray;
     for (let i = 0; i < 256; i++) { const v = ((i / 255 - 0.5) * this.width + 0.5 + this.level) * 255; lut[i] = this.invert ? 255 - v : v; }
-    for (let i = 0; i < this.gray.length; i++) { const v = lut[this.gray[i]]; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
+    for (let i = 0; i < src.length; i++) { const v = lut[src[i]]; const p = v * 3; d.data[i * 4] = tint ? tint[p] : v; d.data[i * 4 + 1] = tint ? tint[p + 1] : v; d.data[i * 4 + 2] = tint ? tint[p + 2] : v; d.data[i * 4 + 3] = 255; }
     x.putImageData(d, 0, 0); this.draw(); this.on.window?.();
   }
 
@@ -65,7 +78,7 @@ export class FilmView {
   local(e) { const b = this.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
   toFilm([x, y]) { return [(x - this.ox) / this.s, (y - this.oy) / this.s]; }
 
-  setMode(m) { this.mode = m; this.stroke = null; this.cv.style.cursor = m === 'view' ? 'grab' : 'crosshair'; this.draw(); }
+  setMode(m) { this.mode = m; this.stroke = null; this.taps = []; this.cv.style.cursor = m === 'view' ? 'grab' : 'crosshair'; this.draw(); }
 
   polys() {
     const m = this.model; if (!m?.placements || this.side) return [];
@@ -78,6 +91,7 @@ export class FilmView {
     this.cv.setPointerCapture(e.pointerId); const q = this.local(e), p = this.toFilm(q); this.ptr.set(e.pointerId, q); this.start = q; this.last = q; this.moved = false; this.drag = null;
     if (this.ptr.size === 2) { this.drag = null; this.stroke = null; return; }
     const m = this.model, near = (a) => Math.hypot(a[0] - p[0], a[1] - p[1]) * this.s < 14;
+    if (this.mode === 'ends') { this.taps.push(p); this.drag = { kind: 'none' }; this.draw(); this.on.ends?.(this.taps); return; }
     if (this.mode === 'trace') { this.stroke = this.stroke ?? []; this.stroke.push(p); this.drag = { kind: 'trace', from: this.stroke.length - 1 }; }
     else if (this.mode === 'measure') { const i = this.measure.findIndex(near); if (i >= 0) this.drag = { kind: 'measure', i }; else if (this.measure.length < 4) { this.measure.push(p); this.drag = { kind: 'measure', i: this.measure.length - 1 }; } }
     else if (!this.side && m?.placements) {
@@ -110,7 +124,7 @@ export class FilmView {
       else if (this.stroke.length >= 2) { const s = this.stroke; this.stroke = null; if (Math.hypot(s[0][0] - s[1][0], s[0][1] - s[1][1]) > 4) this.on.trace?.(s); }
     } else if (D.kind === 'measure') this.on.measure?.(this.measure, true);
     else if (D.kind === 'pan') { if (!this.moved && !this.side) this.on.pick?.(this.boneAt(p)); }
-    else this.on.editEnd?.(D);
+    else if (D.kind !== 'none') this.on.editEnd?.(D);
     this.draw();
   }
 
@@ -143,15 +157,16 @@ export class FilmView {
         }
         x.globalAlpha = 1;
       }
-      m.fractures.forEach((f, i) => { path(f.line, false); x.lineCap = 'round'; x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 4.5 * u; x.stroke(); x.strokeStyle = i === m.active ? '#ff5a3c' : '#ff9d80'; x.lineWidth = 2.4 * u; x.stroke(); });
+      m.fractures.flatMap((f, i) => (f.far ? [[f.line, i], [f.far, i]] : [[f.line, i]])).forEach(([l, i]) => { path(l, false); x.lineCap = 'round'; x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 4.5 * u; x.stroke(); x.strokeStyle = i === m.active ? '#ff5a3c' : '#ff9d80'; x.lineWidth = 2.4 * u; x.stroke(); });
       const dot = (p, c) => { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 2 * u; x.strokeStyle = '#0c0e11'; x.stroke(); };
       if (this.mode === 'adjust') { const p = m.placements[m.selected]; if (p) { path([p.P, p.D], false); x.setLineDash([4 * u, 4 * u]); x.strokeStyle = '#7cc0ff'; x.lineWidth = u; x.stroke(); x.setLineDash([]); this.handles().forEach((h) => dot(h.at, h.id === 'w' ? '#ffd27a' : '#7cc0ff')); } }
       if (this.mode === 'move') { const g = this.looseHandle(); if (g) dot(g, '#ff8a5c'); }
       if (this.hover) { const pl = m.placements[this.hover]; text(boneInfo(this.hover).name, [Math.max(pl.P[0], pl.D[0]) + 16 * u, (pl.P[1] + pl.D[1]) / 2], '#fff'); }
     }
+    for (const p of this.taps) { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = '#7cc0ff'; x.fill(); }
     if (this.stroke?.length) { path(this.stroke, false); x.strokeStyle = '#ff5a3c'; x.lineWidth = 2.4 * u; x.lineCap = 'round'; x.stroke(); this.stroke.length === 1 && (x.beginPath(), x.arc(...this.stroke[0], 5 * u, 0, 7), x.fillStyle = '#ff5a3c', x.fill()); }
     if (this.side && this.measure.length) {
-      const M = this.measure, names = ['1 shaft', '2 shaft', '3 palm rim', '4 back rim']; const ln = (a, b, c) => { if (!a || !b) return; path([a, b], false); x.strokeStyle = c; x.lineWidth = 2 * u; x.stroke(); };
+      const M = this.measure, names = this.shaft ? ['1 body side', '2 body side', '3 far piece', '4 far piece'] : ['1 shaft', '2 shaft', '3 palm rim', '4 back rim']; const ln = (a, b, c) => { if (!a || !b) return; path([a, b], false); x.strokeStyle = c; x.lineWidth = 2 * u; x.stroke(); };
       if (M[1]) { const d = [M[1][0] - M[0][0], M[1][1] - M[0][1]], L = Math.hypot(...d) || 1; ln(M[0], [M[1][0] + d[0] / L * 200, M[1][1] + d[1] / L * 200], '#7cc0ff'); }
       ln(M[2], M[3], '#ff8a5c');
       M.forEach((p, i) => { x.beginPath(); x.arc(p[0], p[1], 5 * u, 0, 7); x.fillStyle = i < 2 ? '#7cc0ff' : '#ff8a5c'; x.fill(); text(names[i], [p[0] + 12 * u, p[1]], '#fff'); });
@@ -160,6 +175,15 @@ export class FilmView {
 }
 
 export function localLine(bone, placement, line, film, mirror) { const a = placedAffine(bone, placement, film, mirror); return line.map((p) => invertAffine(a, ...filmToScene(film, p))); }
+
+// A shaft break on a side view. Two points along the middle of the piece on the body side,
+// two along the far piece. Returns the bend (degrees) and the sideways step at the break
+// (film pixels). right: whether the positive direction points to the right on the film.
+export function shaftStep([a, b, c, d]) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], v = [-u[1], u[0]], M = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1, w = [(d[0] - c[0]) / M, (d[1] - c[1]) / M];
+  const along = w[0] * u[0] + w[1] * u[1], side = w[0] * v[0] + w[1] * v[1], mid = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], t = ((mid[0] - c[0]) * u[0] + (mid[1] - c[1]) * u[1]) / (along || 1e-6);
+  const q = [c[0] + w[0] * t, c[1] + w[1] * t]; return { turn: Math.atan2(side, along) * 180 / Math.PI, step: (q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1], right: v[0] >= 0 };
+}
 
 // Tilt of the wrist joint surface on a side view. Points: shaft, shaft (nearer the joint),
 // palm-side rim, back-of-hand rim. Positive means tipped towards the back of the hand.

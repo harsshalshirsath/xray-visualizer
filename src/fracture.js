@@ -5,7 +5,7 @@
 // little roughness. Bones are cut with it and the openings are closed, so both broken
 // ends fit each other exactly.
 import Delaunator from '../vendor/delaunator/index.js';
-import { placedAffine, filmToScene } from './geometry.js';
+import { placedAffine, filmToScene, bendAt } from './geometry.js';
 
 // A mesh here is { pos: number[] (xyz), tri: number[] , tag: number[] per triangle }.
 // tag 0 is outer bone surface, tag > 0 is a broken or cut face.
@@ -17,7 +17,7 @@ export function bakeBone(bone, geo, placement, film, mirror, facing, zP, zD) {
   const n = geo.pos.length / 3;
   const pos = new Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const x = geo.pos[i * 3], y = geo.pos[i * 3 + 1], z = geo.pos[i * 3 + 2];
+    const y = geo.pos[i * 3 + 1], [c, k] = bendAt(placement.bend, y), x = geo.pos[i * 3] * k + c, z = geo.pos[i * 3 + 2] * k;
     const t = (y - y0) / span;
     pos[i * 3] = m.a * x + m.b * y + m.tx;
     pos[i * 3 + 1] = m.d * x + m.e * y + m.ty;
@@ -93,15 +93,16 @@ function noise(x, y, s) {
   return (hash(xi, yi, s) * (1 - u) + hash(xi + 1, yi, s) * u) * (1 - v) + (hash(xi, yi + 1, s) * (1 - u) + hash(xi + 1, yi + 1, s) * u) * v - 0.5;
 }
 
-export function makeSurface({ line, distalDir, zMid, slope = 0, rough = 1, seed = 1 }) {
+export function makeSurface({ line, distalDir, zMid, slope = 0, rough = 1, seed = 1, far = null, half = 1 }) {
   const a = line[0], b = line[line.length - 1];
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   let t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   let n = [-t[1], t[0]];
   if (n[0] * distalDir[0] + n[1] * distalDir[1] < 0) n = [-n[0], -n[1]];
   const o = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const knots = line.map(([x, y]) => [(x - o[0]) * t[0] + (y - o[1]) * t[1], (x - o[0]) * n[0] + (y - o[1]) * n[1]]).sort((p, q) => p[0] - q[0]);
-  const g = (s) => {
+  const toKnots = (l) => l.map(([x, y]) => [(x - o[0]) * t[0] + (y - o[1]) * t[1], (x - o[0]) * n[0] + (y - o[1]) * n[1]]).sort((p, q) => p[0] - q[0]);
+  const near = toKnots(line), back = far ? toKnots(far) : null;
+  const along = (knots, s) => {
     if (s <= knots[0][0]) return knots[0][1];
     for (let i = 1; i < knots.length; i++) if (s <= knots[i][0]) {
       const [s0, h0] = knots[i - 1], [s1, h1] = knots[i];
@@ -109,7 +110,9 @@ export function makeSurface({ line, distalDir, zMid, slope = 0, rough = 1, seed 
     }
     return knots[knots.length - 1][1];
   };
-  const height = (s, z) => g(s) + slope * z + rough * (1.3 * noise(s / 2.6, z / 2.6, seed) + 0.6 * noise(s / 1.05, z / 1.05, seed + 9));
+  // A spiral break shows as two lines: one on the near face of the bone, one on the far face.
+  const g = back ? (s, z) => { const u = Math.min(1, Math.max(0, 0.5 - z / (2 * half))); return along(near, s) * (1 - u) + along(back, s) * u; } : (s) => along(near, s);
+  const height = (s, z) => g(s, z) + slope * z + rough * (1.3 * noise(s / 2.6, z / 2.6, seed) + 0.6 * noise(s / 1.05, z / 1.05, seed + 9));
   return {
     t, n, o, zMid, height,
     field(x, y, z) {
@@ -224,7 +227,7 @@ const centreZ = (pos) => { let a = 1e9, b = -1e9; for (let i = 2; i < pos.length
 function zNear(mesh, o, reach) {
   let a = 1e9, b = -1e9; const p = mesh.pos;
   for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] - o[0], p[i + 1] - o[1]) < reach) { a = Math.min(a, p[i + 2]); b = Math.max(b, p[i + 2]); }
-  return a > b ? centreZ(p) : (a + b) / 2;
+  return a > b ? [centreZ(p), 8] : [(a + b) / 2, (b - a) / 2];
 }
 
 // Rigid motion of the loose piece: rotation about the fracture centre, then a shift.
@@ -245,9 +248,10 @@ export function motion(fr, surf, facing) {
   };
 }
 
-export function surfaceFor(fr, film, distalDir, zMid, facing) {
+export function surfaceFor(fr, film, distalDir, zMid, facing, half = 1) {
+  const a = fr.line.map((p) => filmToScene(film, p)), b = fr.far?.map((p) => filmToScene(film, p)) ?? null, swap = b && fr.farInFront;
   return makeSurface({
-    line: fr.line.map((p) => filmToScene(film, p)), distalDir, zMid,
+    line: swap ? b : a, far: swap ? a : b, half, distalDir, zMid,
     slope: Math.tan((fr.slope ?? 0) * Math.PI / 180) * facing, rough: fr.rough ?? 1, seed: fr.seed ?? 3
   });
 }
@@ -267,8 +271,8 @@ export function breakBone(whole, fractures, film, distalDir, facing) {
       if (c > bestN) { bestN = c; best = k; }
     });
     const host = pieces[best];
-    const zMid = zNear(host.mesh, o, 6);
-    const surf = surfaceFor(fr, film, distalDir, zMid, facing);
+    const [zMid, half] = zNear(host.mesh, o, 6);
+    const surf = surfaceFor(fr, film, distalDir, zMid, facing, half);
     const r = cutMesh(host.mesh, surf, i + 1);
     if (!r.proximal.tri.length || !r.distal.tri.length || !r.loops.length) return;
     const mv = motion(fr, surf, facing);
