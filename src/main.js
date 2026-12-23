@@ -133,7 +133,7 @@ async function autoProcess() {
   let step = 0; const show = (t) => { say(t, [], false, step); guide(t); }, prog = (a, b) => (p) => live() && progress(step = a + (b - a) * p);
   film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows.');
   const views = []; for (const [i, v] of O.views.entries()) {
-    const part = await findPart(v.gray, v.width, v.height); let hand = null;
+    let part, hand = null; try { part = await findPart(v.gray, v.width, v.height); } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
     if (!(part.part === 'leg' && part.sure > 0.9) && !(part.part !== 'arm' && part.sure > 0.97)) try { const { findHand } = await import('./landmarks.js'); hand = await findHand(v.gray, v.width, v.height, prog(i * 0.2, i * 0.2 + 0.2)); } catch (e) { console.error(e); }
     if (!live()) return; if (hand?.votes < 8) hand = null; views.push({ v, part, hand });
   }
