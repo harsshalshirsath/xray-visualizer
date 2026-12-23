@@ -284,10 +284,11 @@ export function breakBone(whole, fractures, film, distalDir, facing) {
 
 export const applyMoves = (moves, p) => moves.reduce((q, f) => f(q), p);
 
-export function trimAtFilm(mesh, film) {
+// below: how far, in film pixels, the bone may reach past the lower edge, because its pieces overlap on the film.
+export function trimAtFilm(mesh, film, below = 0) {
   const H = film.height / 2 * film.mmPerPx, W = film.width / 2 * film.mmPerPx;
   let m = mesh;
-  for (const [p, n] of [[[0, H], [0, 1]], [[0, -H], [0, -1]], [[W, 0], [1, 0]], [[-W, 0], [-1, 0]]]) {
+  for (const [p, n] of [[[0, H], [0, 1]], [[0, -H - below * film.mmPerPx], [0, -1]], [[W, 0], [1, 0]], [[-W, 0], [-1, 0]]]) {
     let out = false; const P = m.pos;
     for (let i = 0; i < P.length && !out; i += 3) out = (P[i] - p[0]) * n[0] + (P[i + 1] - p[1]) * n[1] > 0;
     if (!out) continue;
