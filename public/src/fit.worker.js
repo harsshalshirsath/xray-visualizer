@@ -1,12 +1,13 @@
 import { placeByTaps, fitLong, settle, seekPiece, resize } from './longbones.js';
 import { fitHand, snapBones } from './register.js';
+import { fitFoot } from './foot.js';
 // A displaced forearm break: the same sideways step, in the same place, clearly, in at least five of the six
 // best placements. On leg films this gave false alarms, so it is used only where the hand anchors the fit.
 function vote(seen, mm) {
   let best = null; for (const a of seen) { const c = seen.filter((b) => Math.sign(a.side) === Math.sign(b.side) && Math.abs(a.side - b.side) < 5 && Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 20 / mm), votes = new Set(c.map((q) => q.rank)).size, gain = c.reduce((t, q) => t + q.gain, 0); if (!best || votes + gain > best.votes + best.gain) best = { votes, gain, at: [0, 1].map((i) => c.reduce((t, q) => t + q.at[i], 0) / c.length), bone: [...new Set(c.map((q) => q.bone))].sort((x, y) => c.filter((q) => q.bone === y).reduce((t, q) => t + q.gain, 0) - c.filter((q) => q.bone === x).reduce((t, q) => t + q.gain, 0))[0] }; }
   return best && best.votes >= 5 && best.gain >= 0.3 ? best : null;
 }
-self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gray, w, h, spacing, ends, bone, placement, mirror, mm, cutAt, taps, near } }) => {
+self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gray, w, h, spacing, ends, bone, placement, mirror, mm, cutAt, taps, near, views, side, ankle } }) => {
   try {
     const g = Float32Array.from(gray, (v) => v / 255);
     if (job === 'long') {
@@ -16,6 +17,7 @@ self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gr
       if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } }
       self.postMessage({ id, result: r }); return;
     }
+    if (job === 'foot') { self.postMessage({ id, result: fitFoot(views, g, w, h, { spacing, side, ankle, onProgress: (p) => self.postMessage({ id, progress: p }) }) }); return; }
     if (job === 'taps') { self.postMessage({ id, result: placeByTaps(bones, keys, taps, g, w, h) }); return; }
     if (job === 'settle') { const r = settle(bone, placement, g, w, h, mirror, mm, { cutAt, find: cutAt !== null }); if (cutAt !== null && cutAt !== undefined && r) r.far = seekPiece(bone, placement, r, g, w, h, mirror, mm, cutAt); self.postMessage({ id, result: r }); return; }
     const r = job === 'fit' ? fitHand(bones, template, landmarks, g, w, h, (p) => self.postMessage({ id, progress: p })) : snapBones(bones, template, state, g, w, h, keys, 2);

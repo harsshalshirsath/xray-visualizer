@@ -48,7 +48,8 @@ Then open http://localhost:8765. It needs Node.js 22.
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |
 | Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
-| X-ray of the chest, skull, spine, foot, teeth | Not supported |
+| Foot X-ray | The 26 bones are placed on most films from above and about half of the side views. Otherwise standard bones are shown |
+| X-ray of the chest, skull, spine, teeth | Not supported |
 | Your own CT, MRI or cone beam CT | Opens in 2D and 3D. On a CT, up to 117 bones and organs are found and named in the browser. An MRI gets no names |
 | Finding disease or injury on any scan | Not supported |
 

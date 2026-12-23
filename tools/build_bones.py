@@ -26,6 +26,14 @@ HAND = {
 }
 LEG = {"tibia": "FJ3387", "fibula": "FJ3366", "femur": "FJ3365", "patella": "FJ3381"}
 ARM = {"humerus": "FJ3368"}
+FOOT = {
+    "talus": "FJ3385", "calcaneus": "FJ3360", "navicular": "FJ3308", "cuboid": "FJ3364", "mcun": "FJ3377", "icun": "FJ3370", "lcun": "FJ3373",
+    "mt1": "FJ3351", "mt2": "FJ3353", "mt3": "FJ3355", "mt4": "FJ3357", "mt5": "FJ3359",
+    "fp1": "FJ3310", "fp2": "FJ3319", "fp3": "FJ3320", "fp4": "FJ3321", "fp5": "FJ3324",
+    "fm2": "FJ3300", "fm3": "FJ3301", "fm4": "FJ3302", "fm5": "FJ3305",
+    "fd1": "FJ3192", "fd2": "FJ3189", "fd3": "FJ3190", "fd4": "FJ3191", "fd5": "FJ3195",
+}
+ROLLS = [-20, 0, 20, 40, 90]  # degrees the foot is turned about its length; 90 is seen from the little toe side
 
 
 def load(fj):
@@ -194,6 +202,28 @@ for k, f in ARM.items():
     a = long_axis(m.vertices, np.array([0, 1.0, 0])); p, d = ends(m.vertices, a)
     add(k, "upper", m, [np.round(p, 2).tolist(), np.round(d, 2).tolist()], a)
     bones[k]["frame0"] = np.round(p, 2).tolist()
+
+# ---- foot -------------------------------------------------------------------
+# The bones keep their places in one frame: x to the little toe, y to the toes, z up out of the back of the foot.
+foot = {k: load(f) for k, f in FOOT.items()}
+h = foot["calcaneus"].vertices; h = h[h[:, 1] > h[:, 1].max() - 6].mean(0)
+t = foot["mt2"].vertices; t = t[t[:, 1] < t[:, 1].min() + 6].mean(0)
+low = [foot[k].vertices[foot[k].vertices[:, 2].argmin()] for k in ("calcaneus", "mt1", "mt5")]
+Z = unit(np.cross(low[1] - low[0], low[2] - low[0])); Z = Z if Z[2] > 0 else -Z
+Y = unit((t - h) - ((t - h) @ Z) * Z); X = np.cross(Y, Z); origin = foot["navicular"].centroid
+F = np.eye(4); F[:3, :3] = np.array([X, Y, Z]); F[:3, 3] = -F[:3, :3] @ origin
+for k, m in foot.items():
+    m.apply_transform(F); m = refine(m, 2.2); v = m.vertices
+    pos = np.round(v * 100).astype("<i2"); nor = np.round(m.vertex_normals * 32767).astype("<i2"); idx = m.faces.astype("<u2")
+    views = {}
+    for r in ROLLS:
+        c, s = np.cos(np.radians(r)), np.sin(np.radians(r)); q = np.c_[c * v[:, 0] - s * v[:, 2], v[:, 1], s * v[:, 0] + c * v[:, 2]]
+        p, d = ends(q, np.array([0, 1.0, 0]))
+        views[str(r)] = {"p": [round(p[0], 2), round(q[:, 1].min(), 2)], "d": [round(d[0], 2), round(q[:, 1].max(), 2)], "bounds": [q.min(0).round(2).tolist(), q.max(0).round(2).tolist()], "outline": np.round(outline(q, m.faces), 1).tolist()}
+    bones[k] = {"region": "foot", "v": len(pos), "t": len(idx), "o": offset, "rest": [[0, 0, 0], [0, 0, 0]], **views["0"], "views": {k2: x for k2, x in views.items() if k2 != "0"}}
+    for a in (pos, nor, idx):
+        b = a.tobytes(); b += b"\0" * (-len(b) % 4); blobs.append(b); offset += len(b)
+    print(f"{k:11s} {len(idx):6d} tris")
 
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "bones.bin").write_bytes(b"".join(blobs))

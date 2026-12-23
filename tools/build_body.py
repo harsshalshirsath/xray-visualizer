@@ -36,6 +36,9 @@ def mesh(p):
     return v, f
 
 
+FOOT = {"talus": "talus", "calcaneus": "calcaneus", "navicular bone of foot": "navicular", "cuboid bone": "cuboid", "medial cuneiform bone": "mcun", "intermediate cuneiform bone": "icun", "lateral cuneiform bone": "lcun"}
+
+
 def label(raw):
     """(name, group, tag, key, side) for one skeletal part, or None to leave it out."""
     n = raw.strip(); low = n.lower()
@@ -61,13 +64,13 @@ def label(raw):
     if m:
         i = ORD.index(m[1]) + 1; hand = m[2] == "metacarpal"
         nth = ["", "1st", "2nd", "3rd", "4th", "5th"][i]
-        return f"{word} {nth} {m[2]}", f"{word} {'hand and wrist' if hand else 'foot and ankle'}", f"{m[2].capitalize()} {i}", f"mc{i}" if hand else None, side
+        return f"{word} {nth} {m[2]}", f"{word} {'hand and wrist' if hand else 'foot and ankle'}", f"{m[2].capitalize()} {i}", f"{'mc' if hand else 'mt'}{i}", side
     m = re.match(r"(proximal|middle|distal) phalanx of (.+)$", base)
     if m:
         toe = "toe" in m[2]; d = m[2].replace(" finger", "").replace(" toe", "").strip()
         i = ({"big": 1, "second": 2, "third": 3, "fourth": 4, "little": 5} if toe else DIGIT)[d]
         what = m[2] if toe or d == "thumb" else f"{d} finger"
-        return f"{m[1].capitalize()} phalanx of the {word.lower()} {what}", f"{word} {'foot and ankle' if toe else 'hand and wrist'}", f"{m[1].capitalize()} phalanx {i}", None if toe else {"proximal": "pp", "middle": "mp", "distal": "dp"}[m[1]] + str(i), side
+        return f"{m[1].capitalize()} phalanx of the {word.lower()} {what}", f"{word} {'foot and ankle' if toe else 'hand and wrist'}", f"{m[1].capitalize()} phalanx {i}", (("f" + m[1][0]) if toe else m[1][0] + "p") + str(i), side
     simple = {
         "scaphoid": "hand", "lunate": "hand", "triquetral": "hand", "pisiform": "hand", "trapezium": "hand", "trapezoid": "hand", "capitate": "hand", "hamate": "hand",
         "radius": "arm", "ulna": "arm", "humerus": "arm", "clavicle": "arm", "scapula": "arm", "femur": "leg", "tibia": "leg", "fibula": "leg", "patella": "leg",
@@ -76,7 +79,7 @@ def label(raw):
         g = {"hand": "hand and wrist", "arm": "shoulder and arm", "leg": "leg", "foot": "foot and ankle"}[simple[base]]
         nice = {"triquetral": "triquetrum", "navicular bone of foot": "navicular", "sesamoid bone of foot": "sesamoid bone of the foot"}.get(base, base.removesuffix(" bone"))
         extra = {"clavicle": " (collarbone)", "scapula": " (shoulder blade)", "femur": " (thigh bone)", "tibia": " (shin bone)", "patella": " (kneecap)", "calcaneus": " (heel bone)"}.get(base, "")
-        key = nice if simple[base] == "hand" or base in ("radius", "ulna", "humerus", "femur", "tibia", "fibula") else None
+        key = nice if simple[base] == "hand" or base in ("radius", "ulna", "humerus", "femur", "tibia", "fibula") else FOOT.get(base)
         return f"{word} {nice}{extra}", f"{word} {g}", nice.capitalize(), key, side
     if base == "hip bone": return f"{word} hip bone", "Pelvis", "Hip bone", None, side
     if base == "sacrum": return "Sacrum", "Pelvis", "Sacrum", None, ""

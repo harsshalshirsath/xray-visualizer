@@ -21,9 +21,23 @@ const FIXED = {
   humerus: ['Humerus', 'Humerus', 'Upper arm', 'The upper arm bone, between shoulder and elbow.', 'With a shaft fracture, check the radial nerve, which runs close against the back of the shaft: can the wrist be lifted?']
 };
 
+const TOE = ['', 'big toe', 'second toe', 'third toe', 'fourth toe', 'little toe'];
+Object.assign(FIXED, {
+  talus: ['Talus', 'Talus', 'Tarsals', 'Ankle bone. It carries the body weight from the shin bone to the heel and the arch.', 'Much of its surface is cartilage and its blood supply is poor, so a break of the neck can lose its blood supply.'],
+  calcaneus: ['Calcaneus', 'Calcaneus', 'Tarsals', 'Heel bone, the largest bone of the foot.', 'Usually broken by a fall from a height. Check the other heel and the spine as well. A flattened Böhler angle on the side view is a warning sign.'],
+  navicular: ['Navicular', 'Navicular', 'Tarsals', 'Boat-shaped bone at the top of the inner arch, in front of the talus.', 'Stress fractures occur in runners and are easily missed on X-ray.'],
+  cuboid: ['Cuboid', 'Cuboid', 'Tarsals', 'Bone on the outer side of the foot, between the heel bone and the 4th and 5th metatarsals.', 'It can be crushed between its neighbours when the front of the foot is forced outwards. Look for other midfoot injuries.'],
+  mcun: ['Medial cuneiform', 'Medial cuneiform', 'Tarsals', 'Wedge-shaped bone behind the 1st metatarsal.', 'The Lisfranc ligament runs from here to the base of the 2nd metatarsal. A gap between the two is a warning sign.'],
+  icun: ['Intermediate cuneiform', 'Intermediate cuneiform', 'Tarsals', 'The smallest of the three wedge-shaped bones, behind the 2nd metatarsal.', 'Its edge should line up with the 2nd metatarsal. A step suggests a Lisfranc injury.'],
+  lcun: ['Lateral cuneiform', 'Lateral cuneiform', 'Tarsals', 'Wedge-shaped bone behind the 3rd metatarsal.', 'Rarely broken alone. Look for a Lisfranc injury.']
+});
+
 export function boneInfo(key) {
   if (FIXED[key]) { const [name, short, group, what, watch] = FIXED[key]; return { name, short, group, what, watch }; }
   const n = +key[2], f = FINGER[n], kind = key.slice(0, 2);
+  if (kind === 'mt') return { name: `${ORD[n]} metatarsal`, short: `Metatarsal ${n}`, group: 'Metatarsals', what: `Long bone of the foot that leads to the ${TOE[n]}.`,
+    watch: n === 5 ? 'Breaks at its base are common after a twisted ankle. A break just past the base (Jones fracture) heals poorly.' : n === 1 ? 'It carries much of the weight at push-off, so a shift matters more here than in the smaller ones.' : 'Stress fractures are common here and may not show on the first X-ray. With a break at the base, look for a Lisfranc injury.' };
+  if (/^f[pmd]$/.test(kind)) { const w = { fp: 'Proximal', fm: 'Middle', fd: 'Distal' }[kind]; return { name: `${w} phalanx of the ${TOE[n]}`, short: `${w} phalanx ${n}`, group: 'Toes', what: { fp: `First bone of the ${TOE[n]}.`, fm: `Middle bone of the ${TOE[n]}. The big toe has none.`, fd: `End bone of the ${TOE[n]}, under the nail.` }[kind], watch: 'Check whether the line enters a joint, and whether the toe is turned. Look at the skin and nail bed.' }; }
   if (kind === 'mc') return {
     name: `${ORD[n]} metacarpal`, short: `Metacarpal ${n}`, group: 'Metacarpals',
     what: `Palm bone of the ${f}, running from the wrist to the knuckle.`,
@@ -38,7 +52,7 @@ export function boneInfo(key) {
   };
 }
 
-export const GROUPS = ['Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh'];
+export const GROUPS = ['Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh', 'Tarsals', 'Metatarsals', 'Toes'];
 
 // ---------- where the break is ----------
 
@@ -51,13 +65,13 @@ function endWidth(bone, distal) {
 export function describeBreak(key, bone, localLine, count, fr) {
   const c = [(localLine[0][0] + localLine.at(-1)[0]) / 2, (localLine[0][1] + localLine.at(-1)[1]) / 2];
   const lo = bone.bounds[0][1], hi = bone.bounds[1][1], f = (c[1] - lo) / (hi - lo);
-  const carpal = boneInfo(key).group.startsWith('Carpals');
+  const carpal = /^(Carpals|Tarsals)/.test(boneInfo(key).group);
   let seg, place;
   if (carpal) { seg = null; place = f < 0.34 ? 'proximal third' : f < 0.67 ? 'middle third (waist)' : 'distal third'; if (key !== 'scaphoid') place = place.replace(' (waist)', ''); }
   else {
     seg = hi - c[1] < endWidth(bone, true) ? 3 : c[1] - lo < endWidth(bone, false) ? 1 : 2;
-    const tube = /^(mc|pp|mp|dp)/.test(key);
-    place = seg === 2 ? 'shaft' : tube ? (seg === 1 ? 'base' : key.startsWith('dp') ? 'tuft' : 'neck or head') : seg === 1 ? 'proximal end' : 'distal end';
+    const tube = /^(mc\d|pp|mp|dp|mt|f[pmd])/.test(key);
+    place = seg === 2 ? 'shaft' : tube ? (seg === 1 ? 'base' : /^(dp|fd)/.test(key) ? 'tuft' : 'neck or head') : seg === 1 ? 'proximal end' : 'distal end';
   }
   const dx = localLine.at(-1)[0] - localLine[0][0], dy = localLine.at(-1)[1] - localLine[0][1];
   const angle = Math.round(Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI);
@@ -75,7 +89,8 @@ export function describeBreak(key, bone, localLine, count, fr) {
 // Location part of the AO/OTA 2018 code. The A/B/C type needs the joint surface judged by a person.
 export function aoCode(key, seg) {
   const carp = { lunate: '71', scaphoid: '72', capitate: '73', hamate: '74', trapezium: '75', pisiform: '76', triquetrum: '76', trapezoid: '76' };
-  if (carp[key]) return carp[key];
+  if (carp[key]) return carp[key]; const tars = { talus: '81', calcaneus: '82', navicular: '83', cuboid: '84', mcun: '85.1', icun: '85.2', lcun: '85.3' }; if (tars[key]) return tars[key];
+  if (key.startsWith('mt')) return `87.${key[2]}.${seg}`; if (/^f[pmd]/.test(key)) return `88.${key[2]}.${{ p: 1, m: 2, d: key[2] === '1' ? 2 : 3 }[key[1]]}.${seg}`;
   const long = { radius: '2R', ulna: '2U', tibia: '4', fibula: '4F', femur: '3', humerus: '1' };
   if (long[key]) return `${long[key]}${seg}`;
   const n = key[2];
@@ -107,7 +122,7 @@ export function healing(key, d, person) {
   if (key === 'scaphoid') { r = d.place.startsWith('distal') ? wk(6, 8) : d.place.startsWith('middle') ? wk(8, 12) : wk(12, 24); src = ['scaphoid']; note = 'Depends strongly on which third is broken, because of the blood supply.'; }
   else if (key === 'radius' && d.seg === 3) { r = wk(12, 12); src = ['wrist']; note = 'Cast usually off at 4 to 6 weeks if no surgery is needed. About 3 months until the wrist can be used for everything.'; }
   else if (key === 'radius' || key === 'ulna') { r = wk(13, 26); src = ['forearm']; note = 'Forearm bones typically take 3 to 6 months to heal fully.'; }
-  else if (key.startsWith('mc')) { r = wk(6, 8); src = ['hand', 'metacarpal']; note = 'Cast or splint for 3 to 6 weeks. Sport usually after about 8 weeks.'; }
+  else if (/^mc\d/.test(key)) { r = wk(6, 8); src = ['hand', 'metacarpal']; note = 'Cast or splint for 3 to 6 weeks. Sport usually after about 8 weeks.'; }
   else if (/^[pmd]p/.test(key)) { r = wk(3, 6); src = ['hand']; note = 'This is the time in a splint or cast. Gentle finger movement can often start after 3 weeks, to stop stiffness.'; }
   else if (key === 'tibia') { r = wk(17, 26); src = ['tibia']; note = 'Most shaft fractures take 4 to 6 months to heal completely.'; }
   else if (key === 'femur') { r = wk(13, 26); src = ['femur']; note = 'Most shaft fractures take 3 to 6 months to heal completely.'; }
