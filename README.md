@@ -44,7 +44,7 @@ Then open http://localhost:8765. There is nothing to install or build.
 | | Status |
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
-| Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. Body part right on 577 of 592 films kept out of training. Foot films and close-ups with too little bone get a message instead of a guess. Tap the bone ends to correct |
+| Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. Body part right on 577 of 592 films kept out of training. On 83 other films from Wikimedia Commons it is weaker, above all on elbows (0 of 5), shoulders (5 of 11), spines (3 of 9) and skulls (1 of 3). If the bones do not fit the film well, no 3D is shown. Tap the bone ends to correct |
 | Finding a break by itself | A trained model marks likely and possible breaks on limb X-rays. On FracAtlas films kept out of training it flagged 72% of 174 broken films and wrongly flagged 4% of 611 unbroken ones, and it found 64% of the single breaks. On children's wrists (GRAZPEDWRI-DX) it flagged 98%, and wrongly flagged 14%. It misses breaks. It is not run on the chest, skull or spine |
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |

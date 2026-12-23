@@ -50,7 +50,7 @@ export class SheetView {
 
   async open(file) {
     const pdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf'; let list;
-    if (pdf) { list = await pdfPhotos(file); if (!list.length) throw new Error('No photos were found inside this PDF. Take a screenshot of each page and open that picture instead.'); }
+    if (pdf) { list = await pdfPhotos(file); if (!list.length) throw new Error('No X-ray or scan pictures were found in this PDF. It may be a written report. Open the X-ray or scan itself, or a screenshot of the page that shows it.'); }
     else { try { list = [await createImageBitmap(file)]; } catch { throw new Error('This file could not be read as a picture. Use JPEG, PNG or PDF.'); } }
     this.pages = list.map((im) => ({ im, turn: 0 })); this.$('#sh-page').innerHTML = list.map((_, i) => `<option value="${i}">Picture ${i + 1} of ${list.length}</option>`).join(''); this.$('#sh-page').hidden = list.length < 2; this.tile = 0; this.show(0);
   }

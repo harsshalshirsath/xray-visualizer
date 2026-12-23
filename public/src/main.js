@@ -156,22 +156,35 @@ async function autoProcess() {
   const L = f.hand?.landmarks, near = { spread: 0.6, angle: [Math.PI / 2, Math.PI, -Math.PI / 2, 0][f.part.turn] };
   if (L) {
     const u = [L[9][0] - L[0][0], L[9][1] - L[0][1]], t = [L[4][0] - L[0][0], L[4][1] - L[0][1]], W = f.v.width, H = f.v.height, len = hyp(L[0], L[9]); let far = 0; while (far < 1e4) { const x = L[0][0] - u[0] / len * far, y = L[0][1] - u[1] / len * far; if (x < 0 || y < 0 || x > W || y > H) break; far += 2; }
-    if (far < 4.2 * len) { S.part = 'hand'; show('This is a hand. Placing its 29 bones.'); await fitTheHand(f.hand, prog(0.4, 0.95)); if (!live()) return; if (!S.placements || film.mode === 'adjust') { S.finds = (await seek)?.[0] ?? null; if (live()) sync(); return; } await finds(); if (!live()) return; const cut = await cutFinds(); if (live()) report(cut, S.fitScore >= 0.92); return; }
+    if (far < 4.2 * len) { S.part = 'hand'; show('This is a hand. Placing its 29 bones.'); await fitTheHand(f.hand, prog(0.4, 0.95)); if (!live()) return; if (!S.placements || film.mode === 'adjust') { S.finds = (await seek)?.[0] ?? null; if (live()) sync(); return; } await finds(); if (!live()) return; if (S.fitScore < 0.45) { S.placements = null; viewer.clear(); film.focus = null; film.fit(); return noFit('a hand', 'hand'); } const cut = await cutFinds(); if (live()) report(cut, S.fitScore >= 0.92); return; }
     Object.assign(near, { angle: Math.atan2(u[1], u[0]), far: L[0], inset: 18, reach: 18, spread: 0.45, hand: true, mirror: u[0] * t[1] - u[1] * t[0] > 0 ? -1 : 1 });
     if (L.every(([x, y]) => x > W * 0.04 && y > H * 0.04 && x < W * 0.96 && y < H * 0.96)) near.scale = len / 95;
   }
   // Joints the trained reader saw. Two that lie close together cannot be the two ends of one limb.
   const J = (f.eye?.joints ?? []).filter((q) => q.sure >= 0.5), seen = (n) => J.find((q) => q.joint === n), xy = (q) => q && [q.x, q.y];
   let [top, end] = arm ? [seen('elbow'), seen('wrist')] : [seen('knee'), seen('ankle')]; if (top && end && hyp(xy(top), xy(end)) < 0.3 * Math.max(f.v.width, f.v.height)) { if (top.sure > end.sure) end = null; else top = null; }
+  if (top && end && Math.max(top.sure, end.sure) > 0.85 && Math.min(top.sure, end.sure) < 0.7) { if (top.sure > end.sure) end = null; else top = null; }
   if (top && end && !L) Object.assign(near, { angle: Math.atan2(end.y - top.y, end.x - top.x), spread: 0.3 });
   if (top) Object.assign(near, { body: xy(top), bodyReach: 28 }); if (end && !L) Object.assign(near, { far: xy(end), reach: 24 });
-  const nearFor = (k) => k !== 'thigh' ? near : { angle: near.angle, spread: 0.6, ...(top ? { far: xy(top), reach: 28 } : {}) };
+  // A wrist or elbow alone does not say which way the arm runs, so both ways are tried and the better fit wins.
+  if (arm && !L && !!top !== !!end) near.spread = Math.PI;
+  // One joint and no hand: a close-up. The bones then run past the edge of the film.
+  if (!L && !!top !== !!end) { near.close = true; if (!arm) Object.assign(near, { angle: Math.PI / 2, spread: 1 }); } // legs are shown with the body end up
+  const nearFor = (k) => k !== 'thigh' ? near : { close: near.close, angle: near.angle, spread: near.close ? 1 : 0.6, ...(top ? { far: xy(top), reach: 28 } : {}) };
   const kinds = arm ? ['forearm'] : end ? ['leg'] : ['leg', 'thigh']; show(arm ? 'This is a forearm. Placing the radius and ulna.' : 'This is a leg. Placing the bones.');
   const res = await Promise.all(kinds.map((k, i) => work({ job: 'long', near: nearFor(k), bones: Object.fromEntries(PARTS[k][1].map((q) => [q, slim(metaFor(k)[q])])), keys: PARTS[k][1], gray: f.v.gray, w: f.v.width, h: f.v.height, spacing: f.v.spacing }, i ? null : prog(0.4, 0.95), i).catch((e) => { console.error(e); return null; })));
-  if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick]; if (!r) { await finds(); if (!live()) return; const what = arm ? (top ? 'an elbow' : 'a wrist or hand') : top ? 'a knee' : end ? 'an ankle or foot' : 'a leg'; S.part = kinds[0]; say(`This was read as <b>${what}</b> film. Too little of the long bones is on it to place them in 3D. ${findText()}`, [['Tap the bone ends', () => askEnds(S.part)], ['It is another part', () => askPart(O.img, O.file)]], true); guide('<b>No matched 3D for this film.</b> It needs more of the bones in the picture.', []); ui(); return; }
+  if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick];
+  // Bones are shown only on good evidence: the hand, both joints, or one joint with a close fit. Lower fits were mostly wrong on the test films.
+  S.read = { votes, joints: J, hand: !!L, close: !!near.close, scores: res.map((q) => q?.score), score: r?.score, lead: r?.lead, fit: r?.fit }; const good = r && ((L && r.score >= 1.2) || (top && end) || (near.close && r.score >= 1.5));
+  if (!good) { await finds(); if (live()) noFit(arm ? (L ? 'a forearm' : top ? 'an elbow' : 'a wrist or hand') : top ? 'a knee' : end ? 'an ankle or foot' : 'a leg', kinds[0]); return; }
   S.part = kinds[pick]; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
   // Below this the outlines were off the bones on the test films, so no break is read from them.
   const weak = !!L && arm && (r.fit?.radius?.shaft ?? 1) < 1; await finds(); if (!live()) return; const cut = weak ? [] : await cutFinds(r.possible); if (live()) report(cut, !!L || !!(top && end), weak);
+}
+// The part is known, but the bones do not lie on the film. Wrong bones would mislead, so none are shown.
+function noFit(what, part) {
+  const O = S.opened; S.part = part; sync(); say(`This may be <b>${what}</b> film, but the app is not sure. The bones did not fit it well enough, so no 3D is shown. ${findText()}`, [[part === 'hand' ? 'Place by hand' : 'Tap the bone ends', () => part === 'hand' ? manual(part) : askEnds(part)], ['It is another part', () => askPart(O?.img, O?.file)]], true);
+  guide('<b>No matched 3D for this film.</b> Showing bones that do not fit would be misleading.', []); ui();
 }
 let seeker = null, sid = 0;
 function findBreaks(v) {
