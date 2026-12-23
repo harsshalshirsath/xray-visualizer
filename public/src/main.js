@@ -1,3 +1,4 @@
+import { Ask } from './ask.js';
 import { loadBones } from './bones.js';
 import { bakeBone, breakBone, trimAtFilm, applyMoves } from './fracture.js';
 import { filmToScene, placedAffine, applyAffine, bendAt, sceneToFilm } from './geometry.js';
@@ -413,7 +414,18 @@ const progress = (p) => { const i = $('#film-msg i'); if (i) i.style.width = `${
 const breakOf = (fr) => describeBreak(fr.bone, metaFor()[fr.bone], localLine(metaFor()[fr.bone], S.placements[fr.bone], fr.line, S.film, S.mirror), S.fractures.filter((f) => f.bone === fr.bone).length, fr);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-function card() {
+const ask = new Ask($('#ask'));
+// The same facts as on the card, as plain lines of text for the explanation.
+function facts() {
+  if (!S.placements) return ''; const fr = S.fractures[S.active], k = S.selected;
+  if (fr && (!k || k === fr.bone)) {
+    const d = breakOf(fr), h = healing(fr.bone, d, S.person), i = boneInfo(fr.bone);
+    return [`Bone: ${i.name}, ${d.place}`, `Break: ${d.pattern}, ${d.displaced ? 'displaced' : 'not displaced'}${d.named ? `, ${d.named}` : ''}`, `AO/OTA location code: ${d.code}`, `Shift on the film: ${d.shift < 0.5 ? 'none' : `about ${d.shift.toFixed(0)} mm`}`, `Found by: ${fr.auto ? 'a computer model, not confirmed. It is drawn as a straight cut, so the real pattern is not known' : 'marked by hand'}`, `Usual healing time, adult: ${rangeText(h.range)}`, `About the bone: ${i.what}`, `Look for: ${i.watch}`].join('\n');
+  }
+  if (!k) return ''; const i = boneInfo(k); return [`Bone: ${i.name}, ${i.group}`, `About it: ${i.what}`, `Look for: ${i.watch}`, 'No break is marked on this bone.'].join('\n');
+}
+function card() { cardText(); ask.show(facts()); }
+function cardText() {
   const el = $('#card'), flag = S.sample?.alert ? `<p class="flag">${esc(S.sample.alert)}</p>` : ''; if (!S.placements) { el.innerHTML = `<p class="soft">${S.preview ? 'Standard bones of this body part. Press Process X-ray to fit them to your film.' : 'Upload an X-ray and press Process X-ray. The bones then appear here in 3D.'}</p>`; return; }
   const fr = S.fractures[S.active], k = S.selected;
   if (fr && (!k || k === fr.bone)) {
@@ -612,6 +624,6 @@ export function caseFile() { return { part: S.part, mirror: S.mirror, hand: S.ha
 let drags = 0; addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { drags++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (drags && --drags <= 0) $('#drop').hidden = true; }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; const f = [...e.dataTransfer.files]; if (f.length) openAny(f); });
 
-window.xv = { get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
+window.xv = { ask, get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
 let m0 = 'basic'; try { m0 = localStorage.getItem('mode') ?? 'basic'; } catch {}
 setMode(m0); if (SAMPLES.length) openSample(0);
