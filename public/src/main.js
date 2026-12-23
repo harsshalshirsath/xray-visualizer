@@ -20,7 +20,7 @@ const wholeForearm = Object.fromEntries(['radius', 'ulna'].map((k) => {
 }));
 const metaFor = (part = S.part) => part === 'forearm' ? { ...B.meta, ...wholeForearm } : B.meta;
 
-const viewer = new Viewer($('#three'), { onPick: (k) => select(k), onHover: (k) => { if (viewer.hover !== k) { viewer.hover = k; if (viewer.names !== 'all') viewer.dirty = true; } } });
+const viewer = new Viewer($('#three'), { onPick: (k) => S.placements && select(k), onHover: (k) => { if (viewer.hover !== k) { viewer.hover = k; if (viewer.names !== 'all') viewer.dirty = true; } } });
 const film = new FilmView($('#film'), {
   pick: (k) => select(k), hover() {}, trace: addBreak, ends: onTap, window: () => { if (viewer.filmTex) { viewer.filmTex.needsUpdate = true; viewer.dirty = true; } },
   edit: onEdit, editEnd: () => { if (!S.pendingEdit) return; S.pendingEdit = null; if (S.byHand && turnRound()) rebuild(); else rebuild(S.editKeys); ui(); }, measure: onMeasure
@@ -69,8 +69,8 @@ $('#samples').innerHTML = SAMPLES.map((s, i) => `<button type="button" data-i="$
 $('#samples').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openSample(+b.dataset.i); });
 
 function reset(img) {
-  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null, byHand: false });
-  viewer.clear(); viewer.open = 0; film.side = false; film.focus = null; film.level = 0; film.width = 1; film.invert = film.even = film.shaft = false; film.tint = null; $('#look').value = ''; film.setMode('view'); film.setImage(img.gray, img.width, img.height); sync();
+  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null, byHand: false, preview: null });
+  guide(null); viewer.clear(); viewer.open = 0; film.side = false; film.focus = null; film.level = 0; film.width = 1; film.invert = film.even = film.shaft = false; film.tint = null; $('#look').value = ''; film.setMode('view'); film.setImage(img.gray, img.width, img.height); sync();
 }
 
 async function openSample(i) {
@@ -90,14 +90,35 @@ export async function openUpload(file) {
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return openSheet(file);
   let img; try { img = await openFile(file); } catch (e) { say(esc(e.message), [['Close', () => say(null)]], true); return; }
   S.token = {}; reset(img); $$('#samples button').forEach((b) => b.setAttribute('aria-pressed', false)); ui();
-  const cut = findSplit(img.gray, img.width, img.height); if (cut) askSplit(img, cut, file); else askPart(img, file);
+  const cut = findSplit(img.gray, img.width, img.height); if (cut) useSplit(img, cut, file, true); else askPart(img, file);
 }
-function askSplit(img, cut, file) {
-  const pick = (left) => { const a = crop(img, 0, cut), b = crop(img, cut, img.width), front = left ? a : b, side = left ? b : a; S.token = {}; reset(front); S.side = side; side.sameScale = true; ui(); askPart(null, file); };
-  say('This picture holds two views side by side. Which one is the front view? The other is kept as the side view.', [['Left one', () => pick(true)], ['Right one', () => pick(false)], ['It is one film', () => askPart(img, file)]]);
+// Two views in one picture: one is used as the front view, the other is kept as the side view.
+function useSplit(img, cut, file, left) {
+  const a = crop(img, 0, cut), b = crop(img, cut, img.width), front = left ? a : b, side = left ? b : a; S.token = {}; reset(front); S.side = side; side.sameScale = true; ui();
+  askPart(null, file, `This picture holds two views. The <b>${left ? 'left' : 'right'} one</b> is used as the front view. `, [[`Use the ${left ? 'right' : 'left'} one`, () => useSplit(img, cut, file, !left)], ['It is one film', () => { S.token = {}; reset(img); ui(); askPart(img, file); }]]);
 }
-function askPart(img, file) {
-  say('Which part of the body is this?', [...Object.entries(PARTS).map(([k, [n]]) => [n, () => startPart(k)]), ...(img ? [['Two views in one picture', () => askSplit(img, Math.round(img.width / 2), file)]] : []), ['Photo of printed CT or MRI films', () => openSheet(file)]]);
+function askPart(img, file, note = '', more = []) {
+  const parts = Object.entries(PARTS).map(([k, [n]]) => [n, () => startPart(k), true]);
+  say(`${note}Which part of the body is this?`, [...parts, ...more, ...(img ? [['Two views in one picture', () => useSplit(img, Math.round(img.width / 2), file, true)]] : []), ['Photo of printed CT or MRI films', () => openSheet(file)]]);
+  guide('<b>Which part of the body is this?</b> Choose it to see the bones in 3D.', parts);
+}
+// A message on the 3D side. With buttons it stands in the middle, without them at the top.
+function guide(html, buttons = []) {
+  const g = $('#guide'); g.hidden = !html; g.classList.toggle('mid', buttons.length > 0); g.innerHTML = html ? `<p>${html}</p>${buttons.length ? '<div class="row"></div>' : ''}` : '';
+  for (const [t, fn] of buttons) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.textContent = t; b.onclick = fn; g.querySelector('.row').append(b); }
+}
+// The standard bones of a limb, shown before they are matched to the film. They stay out of
+// S.placements, so nothing can be marked, measured or saved on them.
+function preview(part) {
+  viewer.clear(); S.preview = part; const film = { ...S.film }, at = standing(part, film), f = facing();
+  for (const [key, p] of Object.entries(at)) viewer.setBone(key, boneInfo(key).short, breakBone(bakeBone(metaFor()[key], B.geometry(key), p, film, 1, f, ...depth(key)), [], film, [0, -1], f), [0, 0, 0]);
+  viewer.apply(); setView('film');
+}
+// Upright bones in the middle of the film, at a size that fills it. Sets the scale of that film.
+function standing(part, film) {
+  const m = metaFor(part), W = film.width, H = film.height, keys = PARTS[part][1], out = {}, len = Math.max(...keys.map((q) => m[q].d[1] - m[q].p[1])); film.mmPerPx = S.spacing ?? len / (0.86 * H);
+  keys.forEach((q, i) => { const L = (m[q].d[1] - m[q].p[1]) / film.mmPerPx, x = W / 2 + (i - (keys.length - 1) / 2) * 30 / film.mmPerPx; out[q] = { P: [x, H / 2 - L / 2], D: [x + (m[q].d[0] - m[q].p[0]) / film.mmPerPx, H / 2 + L / 2], w: 1 }; });
+  return out;
 }
 let sheet = null;
 async function openSheet(file) {
@@ -109,6 +130,7 @@ async function openSheet(file) {
 async function startPart(part) {
   const token = S.token; S.part = part;
   if (part !== 'hand') return askEnds(part);
+  guide('Finding the hand and placing its 29 bones. The 3D view appears here in a moment.');
   say('Finding the hand on the film.', [], false, 0);
   let hand; try { const { findHand } = await import('./landmarks.js'); hand = await findHand(S.gray, S.film.width, S.film.height, (p) => S.token === token && progress(p * 0.5)); } catch (e) { console.error(e); }
   if (S.token !== token) return; if (!hand || hand.votes < 3) { manual('hand'); return; }
@@ -122,7 +144,8 @@ const ENDS = { forearm: ['elbow', 'wrist'], leg: ['knee', 'ankle'], thigh: ['hip
 const HINT = { radius: 'the bone on the thumb side, wide at the wrist', ulna: 'the bone on the little finger side, big at the elbow', tibia: 'the thick shin bone', fibula: 'the thin outer bone', femur: 'the thigh bone' };
 const slim = (b) => ({ p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region });
 function askEnds(part, n = 0) {
-  const keys = PARTS[part][1], k = keys[n >> 1]; S.part = part; S.placements = null; S.fractures = []; viewer.clear(); if (!n) film.setMode('ends');
+  const keys = PARTS[part][1], k = keys[n >> 1]; S.part = part; S.placements = null; S.fractures = []; if (!n) { S.mirror = 1; preview(part); film.setMode('ends'); }
+  guide(`These are standard bones, not matched to your film yet. <b>Tap ${n + 1} of ${keys.length * 2}</b> on the film to match them.`);
   sync(); ui(); say(`<b>Tap ${n + 1} of ${keys.length * 2}.</b> Tap the middle of the <b>${ENDS[part][n % 2]} end of the ${k}</b>, ${HINT[k]}.`, [...(n ? [['Start again', () => askEnds(part)]] : []), ['Place by hand', () => manual(part)], ...(part === 'thigh' ? [] : [['Let the app guess', () => placeLong(part)]])]);
 }
 function onTap(taps) { const keys = PARTS[S.part][1]; if (taps.length < keys.length * 2) askEnds(S.part, taps.length); else placeLong(S.part, Object.fromEntries(keys.map((k, i) => [k, [taps[i * 2], taps[i * 2 + 1]]]))); }
@@ -153,8 +176,7 @@ function manual(part) {
     const mid = [0, 1].map((i) => (Math.min(...all.map((p) => p[i])) + Math.max(...all.map((p) => p[i]))) / 2), at = (p) => [W / 2 + (p[0] - mid[0]) / k, H / 2 - (p[1] - mid[1]) / k];
     for (const [key, t] of Object.entries(T)) S.placements[key] = { P: at(t.P), D: at(t.D), w: t.w };
   } else {
-    const keys = PARTS[part][1], len = Math.max(...keys.map((q) => m[q].d[1] - m[q].p[1])); S.film.mmPerPx = S.spacing ?? len / (0.86 * H);
-    keys.forEach((q, i) => { const L = (m[q].d[1] - m[q].p[1]) / S.film.mmPerPx, x = W / 2 + (i - (keys.length - 1) / 2) * 30 / S.film.mmPerPx; S.placements[q] = { P: [x, H / 2 - L / 2], D: [x + (m[q].d[0] - m[q].p[0]) / S.film.mmPerPx, H / 2 + L / 2], w: 1 }; });
+    S.placements = standing(part, S.film);
   }
   S.byHand = part !== 'hand'; if (S.byHand) turnRound(); legSide();
   setMode('advanced'); sync(); rebuild(); setView('film'); select(part === 'hand' ? 'mc3' : PARTS[part][1][0]); film.setMode('adjust'); ui();
@@ -231,7 +253,7 @@ function onMeasure(m, done) { S.measure = m; if (film.shaft) { if (m.length === 
 // ---------- views and selection ----------
 
 function setView(v) {
-  if (!S.placements) return; const f = 1, keys = null;
+  if (!S.placements && !S.preview) return; const f = 1, keys = null; if (v === 'break' && !S.placements) v = 'film';
   if (v === 'film') viewer.look([0, 0, f], [0, 1, 0], keys); if (v === 'back') viewer.look([0, 0, -f], [0, 1, 0], keys); if (v === 'side') viewer.look([facing() * S.mirror * -1 || 1, 0, 0.001], [0, 1, 0], keys);
   if (v === 'top') viewer.look([0, 1, 0.001], [0, 0, -1], keys); if (v === 'below') viewer.look([0, -1, 0.001], [0, 0, 1], keys);
   if (v === 'break') {
@@ -262,7 +284,7 @@ const breakOf = (fr) => describeBreak(fr.bone, metaFor()[fr.bone], localLine(met
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 function card() {
-  const el = $('#card'), flag = S.sample?.alert ? `<p class="flag">${esc(S.sample.alert)}</p>` : ''; if (!S.placements) { el.innerHTML = '<p class="soft">The 3D view appears here once the X-ray is open.</p>'; return; }
+  const el = $('#card'), flag = S.sample?.alert ? `<p class="flag">${esc(S.sample.alert)}</p>` : ''; if (!S.placements) { el.innerHTML = `<p class="soft">${S.preview ? 'Standard bones of this body part. They take the shape and place of the bones on your film once you have tapped their ends.' : 'Open an X-ray and choose the body part. The bones then appear here in 3D.'}</p>`; return; }
   const fr = S.fractures[S.active], k = S.selected;
   if (fr && (!k || k === fr.bone)) {
     const d = breakOf(fr), h = healing(fr.bone, d, S.person), i = boneInfo(fr.bone);
@@ -322,7 +344,7 @@ function panel() {
 }
 
 function ui() {
-  sync(); card(); panel(); const has = !!S.placements, fr = S.fractures[S.active];
+  sync(); card(); panel(); const has = !!S.placements, fr = S.fractures[S.active]; if (has) { S.preview = null; guide(null); }
   $('#trace').disabled = !has; $('#trace').classList.toggle('on', film.mode === 'trace'); $('#trace').textContent = S.fractures.length ? 'Add a break line' : 'Mark the break';
   $('#move').hidden = !fr || film.side; $('#move').classList.toggle('on', film.mode === 'move'); $('#adjust').disabled = !has || film.side; $('#adjust').classList.toggle('on', film.mode === 'adjust');
   $('#film-tabs').hidden = !S.side; $$('#film-tabs button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.film === 'side') === film.side));
