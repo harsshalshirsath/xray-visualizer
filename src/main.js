@@ -131,15 +131,18 @@ const hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 async function autoProcess() {
   if (!S.gray) { $('#file').click(); return; } const O = S.opened ?? { views: [{ gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing }] }, token = S.token = {}, live = () => S.token === token;
   let step = 0; const show = (t) => { say(t, [], false, step); guide(t); }, prog = (a, b) => (p) => live() && progress(step = a + (b - a) * p);
-  film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows.');
+  film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows. The first time takes longer, because the reader has to load.');
   const views = []; for (const [i, v] of O.views.entries()) {
-    let part, hand = null; try { part = await findPart(v.gray, v.width, v.height); } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
-    if (!(part.part === 'leg' && part.sure > 0.9) && !(part.part !== 'arm' && part.sure > 0.97)) try { const { findHand } = await import('./landmarks.js'); hand = await findHand(v.gray, v.width, v.height, prog(i * 0.2, i * 0.2 + 0.2)); } catch (e) { console.error(e); }
-    if (!live()) return; if (hand?.votes < 8) hand = null; views.push({ v, part, hand });
+    let part, hand = null, eye = null; try { part = await findPart(v.gray, v.width, v.height); } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
+    // The trained reader decides most; the small one still counts, and stands in if the other cannot load.
+    try { const { scout } = await import('./scout.js'); eye = await scout(v.gray, v.width, v.height); } catch (e) { console.error(e); }
+    if (eye) { const all = Object.fromEntries(Object.entries(part.all).map(([q, p]) => [q, 0.7 * (eye.all[q] ?? 0) + 0.3 * p])), top = Object.keys(all).sort((a, b) => all[b] - all[a])[0]; part = { ...part, all, part: top, sure: all[top] }; }
+    if (part.part === 'arm' || part.sure < 0.85) try { const { findHand } = await import('./landmarks.js'); hand = await findHand(v.gray, v.width, v.height, prog(i * 0.2, i * 0.2 + 0.2)); } catch (e) { console.error(e); }
+    if (!live()) return; if (hand?.votes < 8) hand = null; views.push({ v, part, hand, eye });
   }
   // The front view of an arm is the one with the hand spread widest.
   const spread = (q) => q.hand ? hyp(q.hand.landmarks[5], q.hand.landmarks[17]) / hyp(q.hand.landmarks[0], q.hand.landmarks[9]) : 0;
-  if (views.length > 1 && spread(views[1]) > spread(views[0])) views.reverse();
+  if (views.length > 1 && (views.some((q) => q.hand) ? spread(views[1]) > spread(views[0]) : views[0].eye?.view === 'side' && views[1].eye?.view === 'front')) views.reverse();
   const [f, s] = views, arm = views.some((q) => q.hand) || (f.part.part === 'arm'), votes = {}; for (const q of views) for (const [k, p] of Object.entries(q.part.all)) votes[k] = (votes[k] ?? 0) + p / views.length;
   const best = arm ? 'arm' : Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
   reset(f.v); if (s) S.side = s.v; S.opened = O; ui();
@@ -149,12 +152,18 @@ async function autoProcess() {
   if (L) {
     const u = [L[9][0] - L[0][0], L[9][1] - L[0][1]], t = [L[4][0] - L[0][0], L[4][1] - L[0][1]], W = f.v.width, H = f.v.height, len = hyp(L[0], L[9]); let far = 0; while (far < 1e4) { const x = L[0][0] - u[0] / len * far, y = L[0][1] - u[1] / len * far; if (x < 0 || y < 0 || x > W || y > H) break; far += 2; }
     if (far < 4.2 * len) { S.part = 'hand'; show('This is a hand. Placing its 29 bones.'); return fitTheHand(f.hand, prog(0.4, 1)); }
-    Object.assign(near, { angle: Math.atan2(u[1], u[0]), far: L[0], inset: 18, reach: 18, spread: 0.45, mirror: u[0] * t[1] - u[1] * t[0] > 0 ? -1 : 1 });
+    Object.assign(near, { angle: Math.atan2(u[1], u[0]), far: L[0], inset: 18, reach: 18, spread: 0.45, hand: true, mirror: u[0] * t[1] - u[1] * t[0] > 0 ? -1 : 1 });
     if (L.every(([x, y]) => x > W * 0.04 && y > H * 0.04 && x < W * 0.96 && y < H * 0.96)) near.scale = len / 95;
   }
-  const kinds = arm ? ['forearm'] : ['leg', 'thigh']; show(arm ? 'This is a forearm. Placing the radius and ulna.' : 'This is a leg. Placing the bones.');
-  const res = await Promise.all(kinds.map((k, i) => work({ job: 'long', near, bones: Object.fromEntries(PARTS[k][1].map((q) => [q, slim(metaFor(k)[q])])), keys: PARTS[k][1], gray: f.v.gray, w: f.v.width, h: f.v.height, spacing: f.v.spacing }, i ? null : prog(0.4, 0.95), i).catch((e) => { console.error(e); return null; })));
-  if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick]; if (!r) return askPart(O.img, O.file, 'The bones could not be found on this film. ');
+  // Joints the trained reader saw. Two that lie close together cannot be the two ends of one limb.
+  const J = (f.eye?.joints ?? []).filter((q) => q.sure >= 0.5), seen = (n) => J.find((q) => q.joint === n), xy = (q) => q && [q.x, q.y];
+  let [top, end] = arm ? [seen('elbow'), seen('wrist')] : [seen('knee'), seen('ankle')]; if (top && end && hyp(xy(top), xy(end)) < 0.3 * Math.max(f.v.width, f.v.height)) { if (top.sure > end.sure) end = null; else top = null; }
+  if (top && end && !L) Object.assign(near, { angle: Math.atan2(end.y - top.y, end.x - top.x), spread: 0.3 });
+  if (top) Object.assign(near, { body: xy(top), bodyReach: 28 }); if (end && !L) Object.assign(near, { far: xy(end), reach: 24 });
+  const nearFor = (k) => k !== 'thigh' ? near : { angle: near.angle, spread: 0.6, ...(top ? { far: xy(top), reach: 28 } : {}) };
+  const kinds = arm ? ['forearm'] : end ? ['leg'] : ['leg', 'thigh']; show(arm ? 'This is a forearm. Placing the radius and ulna.' : 'This is a leg. Placing the bones.');
+  const res = await Promise.all(kinds.map((k, i) => work({ job: 'long', near: nearFor(k), bones: Object.fromEntries(PARTS[k][1].map((q) => [q, slim(metaFor(k)[q])])), keys: PARTS[k][1], gray: f.v.gray, w: f.v.width, h: f.v.height, spacing: f.v.spacing }, i ? null : prog(0.4, 0.95), i).catch((e) => { console.error(e); return null; })));
+  if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick]; if (!r) { const what = arm ? (top ? 'an elbow' : 'a wrist or hand') : top ? 'a knee' : end ? 'an ankle or foot' : 'a leg'; S.part = kinds[0]; say(`This was read as <b>${what}</b> film. Too little of the long bones is on it to place them in 3D.`, [['Tap the bone ends', () => askEnds(S.part)], ['It is another part', () => askPart(O.img, O.file)]], true); guide('<b>No matched 3D for this film.</b> It needs more of the bones in the picture.', []); ui(); return; }
   S.part = kinds[pick]; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
   // Below this the outlines were off the bones on the test films, so no break is read from them.
   const weak = !!L && arm && (r.fit?.radius?.shaft ?? 1) < 1; let found = null; if (r.possible && !weak) found = await autoBreak(r.possible); if (!live()) return; report(found, !!L, weak);

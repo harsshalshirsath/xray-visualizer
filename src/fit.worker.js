@@ -11,8 +11,8 @@ self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gr
     const g = Float32Array.from(gray, (v) => v / 255);
     if (job === 'long') {
       const k = Math.min(1, 800 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), small = k < 1 ? resize(g, w, h, W, H) : g, up = (p) => p.map((v) => v / k);
-      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), near: near && { ...near, far: near.far?.map((v) => v * k), scale: near.scale ? near.scale * k : null }, onProgress: (p) => self.postMessage({ id, progress: p }) });
-      if (r) { r.possible = near?.far ? vote(r.seen, r.mmPerPx) : null; if (r.possible) r.possible.at = up(r.possible.at); delete r.seen; delete r.tries; }
+      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), near: near && { ...near, far: near.far?.map((v) => v * k), body: near.body?.map((v) => v * k), scale: near.scale ? near.scale * k : null }, onProgress: (p) => self.postMessage({ id, progress: p }) });
+      if (r) { r.possible = near?.hand ? vote(r.seen, r.mmPerPx) : null; if (r.possible) r.possible.at = up(r.possible.at); delete r.seen; delete r.tries; }
       if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } }
       self.postMessage({ id, result: r }); return;
     }

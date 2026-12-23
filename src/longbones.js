@@ -98,13 +98,16 @@ function pose(bone, r0, X, mirror) {
 
 export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, ends = null, near = null } = {}) {
   // near: what is already known. angle and spread: direction from the body end to the far end.
-  // far: where the far end lies, within reach bone mm. mirror: which way round.
+  // far: where the far end lies, within reach bone mm. body and bodyReach: the same for the body end. mirror: which way round.
   const half = (bones[keys.at(-1)].bounds[1][1] - bones[keys.at(-1)].bounds[0][1]) / 2, turnOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const rel = relations(bones, keys);
   // The far end is judged by the middle between the two bones.
   const beside1 = keys.length < 2 ? 0 : (() => { const [a, b] = keys.map((k) => rel[k]), h = (bones[keys[0]].bounds[1][1] - bones[keys[0]].bounds[0][1]) / 2; return (a.x - Math.sin(a.a) * h - b.x + Math.sin(b.a) * h) / 2; })();
+  // The body end: the shin bone alone carries the knee, both forearm bones share the elbow.
+  const head = (() => { const e = (keys.includes('tibia') ? ['tibia'] : keys).map((k) => { const r = rel[k], h = (bones[k].bounds[1][1] - bones[k].bounds[0][1]) / 2; return [r.y - h, r.x + Math.sin(r.a) * h]; }); return [0, 1].map((i) => e.reduce((t, q) => t + q[i], 0) / e.length); })();
   const tip = (X, mirror) => { const u = [Math.cos(X[2]), Math.sin(X[2])], l = half + (near.inset ?? 0), q = beside1 * mirror; return [X[0] + (u[0] * l - u[1] * q) * X[3], X[1] + (u[1] * l + u[0] * q) * X[3]]; };
-  const fits = (X, mirror) => { if (!near) return true; if (near.mirror && near.mirror !== mirror || turnOff(X[2], near.angle) > near.spread) return false; if (!near.far) return true; const t = tip(X, mirror); return Math.hypot(t[0] - near.far[0], t[1] - near.far[1]) < near.reach * X[3]; };
+  const fits = (X, mirror) => { if (!near) return true; if (near.mirror && near.mirror !== mirror || turnOff(X[2], near.angle) > near.spread) return false; if (near.body) { const c = Math.cos(X[2]), z = Math.sin(X[2]), [l, v] = head, q = [X[0] + (c * l - z * v * mirror) * X[3], X[1] + (z * l + c * v * mirror) * X[3]]; if (Math.hypot(q[0] - near.body[0], q[1] - near.body[1]) >= near.bodyReach * X[3]) return false; }
+    if (!near.far) return true; const t = tip(X, mirror); return Math.hypot(t[0] - near.far[0], t[1] - near.far[1]) < near.reach * X[3]; };
   const total = Math.max(...keys.map((k) => bones[k].bounds[1][1] - bones[k].bounds[0][1])), diag = Math.hypot(w, h);
   const segs = Object.fromEntries(keys.map((k) => { const o = bones[k].outline, out = []; for (let i = 1; i < o.length; i += 2) { const a = o[i - 1], b = o[i], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ey / l, -ex / l]); } return [k, out]; }));
   const cache = new Map(), edges = (k, mm) => { const id = `${mm}_${Math.round(Math.log(k) / 0.15)}`; if (!cache.has(id)) cache.set(id, edgeMap(gray, w, h, k, mm)); return cache.get(id); };
