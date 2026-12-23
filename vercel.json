@@ -1,1 +1,25 @@
-{ "$schema": "https://openapi.vercel.sh/vercel.json", "framework": null, "buildCommand": null, "installCommand": null, "outputDirectory": "public" }
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": "public",
+  "regions": ["bom1"],
+  "functions": {
+    "api/read.js": {
+      "maxDuration": 60,
+      "includeFiles": "server/models/*.onnx",
+      "excludeFiles": "{public/**,docs/**,tools/**,node_modules/onnxruntime-node/bin/**/{darwin,win32}/**}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    }
+  ]
+}

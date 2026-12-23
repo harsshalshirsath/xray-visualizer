@@ -1,6 +1,7 @@
 export const ABOUT = `<h2>About and limits</h2>
 <p><b>For learning only.</b> This is not a medical device. Do not use it to diagnose or treat anyone.</p>
-<p>Your pictures and scans are opened inside your browser. They are not uploaded anywhere.</p>
+<p><b>Your X-rays are sent to this app’s server to be read.</b> When you open or process an X-ray, its grey picture goes over an encrypted connection to a server run by Vercel in Mumbai, India. The app keeps no copy: the picture is read and dropped. The file name and the patient details stored inside a DICOM file are not sent, but a name printed on the picture itself is. Crop it off first, and only use X-rays you are allowed to share.</p>
+<p>CT and MRI scans and photos of printed films are opened inside your browser and are not sent.</p>
 <h3>What works</h3>
 <ul>
 <li><b>Hand and wrist X-rays.</b> The app finds the hand and places all 29 bones by itself. It works best on a straight front view of the whole hand. Check the outlines and drag any bone that is off.</li>

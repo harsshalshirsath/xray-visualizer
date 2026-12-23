@@ -1,8 +1,6 @@
 # X-ray Visualizer
 
-Turn a hand or wrist X-ray into a named 3D view of the bones and the break, and explore CT and MRI scans in 3D. Everything runs in the browser. Pictures and scans are never uploaded.
-
-**Live: https://harsshalshirsath.github.io/xray-visualizer/**
+Turn a hand or wrist X-ray into a named 3D view of the bones and the break, and explore CT and MRI scans in 3D. X-rays are read by trained models on the app's own server, which keeps no copy. CT and MRI scans stay in the browser.
 
 **For learning only. Not a medical device.**
 
@@ -11,10 +9,11 @@ Turn a hand or wrist X-ray into a named 3D view of the bones and the break, and 
 ## Run it
 
 ```bash
-python3 -m http.server 8765 --directory public
+npm install
+npm start
 ```
 
-Then open http://localhost:8765. There is nothing to install or build.
+Then open http://localhost:8765. It needs Node.js 22.
 
 ## What it does
 
@@ -66,11 +65,12 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 
 ## Folders
 
-- `public/` the whole app, plain HTML, CSS and JavaScript
+- `public/` the pages, plain HTML, CSS and JavaScript
+- `api/` and `server/` the X-ray reader and its models. To swap a model, replace the file in `server/models/`. `BREAK_MIN` sets the lowest confidence that is reported (0.1)
 - `tools/` Python scripts that built the 3D parts from the open data
 
 Sources and licences are in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## Publish a change
 
-Commit, push `main`, then run `tools/publish.sh`. It copies `public/` to the `gh-pages` branch, which GitHub Pages serves. The folder also works as it is on Vercel (`vercel.json` is included).
+Commit and push `main`. Vercel puts it online by itself, on the free Hobby plan. Other branches get their own preview link.
