@@ -147,7 +147,7 @@ export class ScanView {
     this.nvR.updateGLVolume();
   }
   async open(id) {
-    const s = SCANS.find((x) => x.id === id), run = this.run = {}; this.scan = null; this.solid = !s.parts; this.win = s.win; this.at = null; this.own_ = false; this.overlay = 0.35; this.clip = 0; this.preset = null;
+    this.stopNaming(); const s = SCANS.find((x) => x.id === id), run = this.run = {}; this.scan = null; this.solid = !s.parts; this.win = s.win; this.at = null; this.own_ = false; this.overlay = 0.35; this.clip = 0; this.preset = null;
     this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id)); this.say('Loading the scan.'); this.pv.clear(); this.$('#sc-card').innerHTML = ''; this.pv.isolate = false; this.pv.explode = 0;
     try {
       if (s.parts) { const [m, b] = await Promise.all([fetch(`scans/${id}.json`).then(okay).then((r) => r.json()), fetch(`scans/${id}.bin`).then(okay).then((r) => r.arrayBuffer())]); if (run !== this.run) return; this.scan = s; this.layout(); this.pv.load(m, b, s); this.inside(id === 'head' || id === 'teeth'); this.card(); this.panel(); }
@@ -231,7 +231,7 @@ export class ScanView {
 
   // ---------- a scan of your own ----------
   async own(files) {
-    const run = this.run = {}; this.ownFiles = files; this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', false));
+    this.stopNaming(); const run = this.run = {}; this.ownFiles = files; this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', false));
     try {
       const nii = files.find((f) => /\.(nii(\.gz)?|nrrd|mha|mgz|mgh)$/i.test(f.name)); if (nii) return await this.showOwn(nii, nii.name, null, run);
       if (this.onPictures && files.every((f) => /\.(jpe?g|png|webp|pdf)$/i.test(f.name))) return this.onPictures(files[0]);
@@ -247,7 +247,27 @@ export class ScanView {
     this.say('Opening the scan.'); const nv = await this.niivue(); this.quiet = true; const { NVImage } = this.N; const img = await NVImage.loadFromFile({ file, name: file.name }); if (run !== this.run) return; const n = img.dims ?? img.hdr.dims;
     if ((n[3] ?? 1) < 4) { this.quiet = false; throw Error('This is a single picture, not a stack of slices. A 3D view needs the whole series. For one X-ray, use the X-ray tab.'); }
     nv.volumes = []; nv.addVolume(img); const ct = mod ? mod === 'CT' : img.global_min < -500; this.pv.clear(); this.own_ = true; this.solid = true; this.preset = null; this.at = null; this.clip = 0;
-    this.scan = { id: 'own', kind: ct ? 'CT' : 'MRI', name, vol: 1, note: 'Your own scan has no named parts yet. Naming them needs a segmentation model, which this app does not run.' };
-    this.window(ct ? 'bone' : 'mri'); this.show = 'both'; this.layout(); await this.solidPreset(ct ? 'bone' : null); this.quiet = false; this.say(''); this.card(); this.panel();
+    this.scan = { id: 'own', kind: ct ? 'CT' : 'MRI', name, vol: 1, note: ct ? '' : 'Bones and organs can be named on CT only, so this MRI has no named parts.' };
+    this.window(ct ? 'bone' : 'mri'); this.show = 'both'; this.layout(); await this.solidPreset(ct ? 'bone' : null); this.quiet = false; this.say(''); this.card(); this.panel(); if (!ct) return;
+    // A phone may not have the memory for this, so there it starts only when asked.
+    if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) this.say('The app can name the bones and organs in this CT. It needs about 50 MB of download and a lot of memory, so a phone may close the page.', false, [['Name the parts', () => this.nameParts(img, run)], ['Not now', () => this.say('')]]); else this.nameParts(img, run);
+  }
+  stopNaming() { this.ctw?.terminate(); this.ctw = null; }
+  // Names the parts of your own CT in the background, then shows them in 3D and on the slices.
+  nameParts(img, run) {
+    this.stopNaming(); const w = this.ctw = new Worker(new URL('./ct.worker.js', import.meta.url), { type: 'module' }), h = img.hdr, t0 = performance.now(), stop = [['Stop', () => { this.stopNaming(); this.say('The parts were not named.', false, [['Name the parts', () => this.nameParts(img, run)], ['Close', () => this.say('')]]); }]];
+    const bad = (m) => { if (w !== this.ctw) return; this.stopNaming(); console.warn(m); this.say(`The parts of this scan could not be named. ${esc(m)} The slices and the 3D view still work.`, true, [['Try again', () => this.nameParts(img, run)], ['Close', () => this.say('')]]); };
+    this.say('Finding the bones and organs. The first time takes longer, because the part finder has to load. You can use the slices meanwhile.', false, stop); w.onerror = (e) => bad(e.message || 'The browser ran out of memory.');
+    w.onmessage = async ({ data: d }) => {
+      if (w !== this.ctw || run !== this.run) return; if (d.error) return bad(d.error); if (d.build) return this.say('Building the 3D parts.');
+      if (d.total) { const left = d.done ? Math.ceil((performance.now() - (this.t1 ??= t0)) / d.done * (d.total - d.done) / 60000) : 0; if (!d.done) this.t1 = performance.now(); return this.say(`Finding the bones and organs, ${Math.round(d.done / d.total * 100)}% done${left ? `, about ${left} minute${left > 1 ? 's' : ''} left` : ''}. You can use the slices meanwhile.<progress max="${d.total}" value="${d.done}"></progress>`, false, stop); }
+      this.stopNaming(); if (!d.out) return this.say('No bones or organs were recognised in this scan. Hands, forearms, lower legs and feet are not covered.', true);
+      try {
+        const N = this.N, s = this.scan, r = d.affine.slice(0, 3), px = [0, 1, 2].map((j) => Math.hypot(r[0][j], r[1][j], r[2][j])), f = new File([N.NVImage.createNiftiArray(d.dims, px, d.affine.flat(), 2, d.labels)], 'parts.nii'), over = await N.NVImage.loadFromFile({ file: f, name: 'parts.nii' }); if (run !== this.run) return;
+        Object.assign(s, { parts: 1, shell: ['Ribs and breastbone', 'Lungs and airway', 'Shoulder and hip', 'Organs'], fade: ['Lungs and airway', 'Organs'], off: ['Muscles'], note: 'The names were found by a computer model and can be wrong, so check them against the slices. The skull is one part. Hands, forearms, lower legs and feet are not covered.' });
+        this.quiet = true; this.nv.addVolume(over); this.solid = false; this.layout(); this.pv.load(d.out.meta, d.out.buf, s); this.inside(false); this.labels(); this.quiet = false; this.say(''); this.card(); this.panel();
+      } catch (e) { this.quiet = false; console.error(e); this.say(`The parts were found but could not be shown. ${esc(e.message)}`, true); }
+    };
+    const A = h.affine; w.postMessage({ volume: { data: img.img, dims: h.dims.slice(1, 4), affine: A, slope: h.scl_slope || 1, inter: h.scl_inter || 0 } });
   }
 }

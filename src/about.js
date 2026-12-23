@@ -11,14 +11,14 @@ export const ABOUT = `<h2>About and limits</h2>
 <li><b>Breaks.</b> You trace the break on the film. The 3D bone is then cut along that line, and moves as far as you drag it. On a forearm, shin or thigh the app first tries to match the loose piece to the film.</li>
 <li><b>Colours.</b> Inverted, red and yellow, and even-brightness views can make a thin line easier to see. They do not add information.</li>
 <li><b>Photos of printed CT or MRI films.</b> You can straighten the sheet and look through the slices. They cannot be turned into 3D. Ask for the DICOM files instead.</li>
-<li><b>CT and MRI.</b> The samples have named parts. Your own CT, MRI or cone beam CT opens as slices and a 3D view, but without names.</li>
+<li><b>CT and MRI.</b> The samples have named parts. Your own CT, MRI or cone beam CT opens as slices and a 3D view. On a CT, the app then finds and names up to 117 bones and organs by itself, on this device.</li>
 <li><b>Whole body (Advanced).</b> Injuries from several X-rays and scans are marked on one labelled skeleton, and each opens its own X-ray or scan. It is a standard adult, so distances between injuries are not measured.</li>
 </ul>
 <h3>What it does not do</h3>
 <ul>
 <li>It does not find breaks, or any other disease or injury, for you.</li>
 <li>It does not handle X-rays of the chest, skull, spine, foot or teeth. Those need a CT for a true 3D view.</li>
-<li>It does not name the parts of your own CT or MRI.</li>
+<li>On your own CT, the names come from a computer model and can be wrong, most often the lowest ribs and small vessels. The skull is one part. Hands, forearms, lower legs and feet are not covered. It does not look for breaks or disease. An MRI gets no names.</li>
 </ul>
 <h3>What one X-ray cannot show</h3>
 <ul>
@@ -34,6 +34,7 @@ export const ABOUT = `<h2>About and limits</h2>
 <li>Bones, brain regions, heart and teeth: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>. Simplified, moved and recoloured for this app.</li>
 <li>Body part and joint reader: trained for this app on FracAtlas and <a href="https://doi.org/10.1038/s41597-022-01328-z">GRAZPEDWRI-DX</a>, Nagy et al. 2022 (both CC BY 4.0), NIH chest X-rays (CC0), Kermany et al. chest X-rays (CC BY 4.0) and <a href="models/training-credits.csv">Wikimedia Commons X-rays</a>, starting from YOLOX-tiny by Megvii (Apache 2.0). It runs with ONNX Runtime by Microsoft (MIT).</li>
 <li>X-rays: <a href="https://doi.org/10.6084/m9.figshare.22363012">FracAtlas</a>, Abedeen et al. 2023, CC BY 4.0. Made smaller, and also used with <a href="https://doi.org/10.17632/rscbjbr9sj.2">chest X-rays by Kermany et al. 2018</a>, CC BY 4.0, to train the small body part reader. The break lines and measurements were added by eye while building this app and were not checked by a radiologist.</li>
+<li>Naming the parts of your own CT: <a href="https://github.com/wasserth/TotalSegmentator">TotalSegmentator</a>, Wasserthal et al., Radiology: Artificial Intelligence 2023, <a href="models/LICENSE-TotalSegmentator.txt">Apache 2.0</a>. Changed to run in a browser.</li>
 <li>CT scans and their named parts: <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset v2</a>, Wasserthal et al. 2023, CC BY 4.0. Cropped, made coarser, and turned into 3D surfaces.</li>
 <li>Brain MRI: <a href="https://openneuro.org/datasets/ds000001">OpenNeuro ds000001</a>, Schonberg et al. 2012, public domain (CC0). The face was removed by the dataset’s authors.</li>
 <li>Software: three.js, MediaPipe, NiiVue, dcm2niix, delaunator and robust-predicates. Their licences are in the code.</li>
