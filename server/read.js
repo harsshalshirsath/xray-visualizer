@@ -3,6 +3,7 @@
 // so an empty answer never means that the bone is whole. Nothing is stored or logged.
 import { readFile } from 'node:fs/promises';
 import { InferenceSession, Tensor } from 'onnxruntime-node';
+import { nameBones } from './bones.js';
 const Z = 320, G = 40, JOINTS = ['elbow', 'wrist', 'knee', 'ankle', 'hip', 'shoulder'];
 const REGION = ['arm', 'leg', 'hip', 'shoulder', 'chest', 'other'];
 const ALLOW = { arm: ['elbow', 'wrist'], leg: ['knee', 'ankle'], hip: ['hip'], shoulder: ['shoulder'], chest: ['shoulder'], other: [] };
@@ -13,11 +14,11 @@ const PARTS = ['hand', 'elbow', 'shoulder', 'foot', 'leg', 'hip', 'chest', 'neck
 // To swap a model, replace its file. The square input size is read from the model itself.
 // BREAK_MIN is the lowest confidence that is reported, and can be set on the host.
 const LEAST = Number(process.env.BREAK_MIN) || 0.1;
-const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url) }, ready = {};
+const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url) }, ready = {};
 const model = (name) => (ready[name] ??= readFile(FILES[name]).then((b) => InferenceSession.create(b, { intraOpNumThreads: 1 })).catch((e) => { delete ready[name]; throw e; }));
 
 // Shrinks by averaging whole areas, enlarges with straight lines between pixels.
-function resize(a, w, h, W, H) {
+export function resize(a, w, h, W, H) {
   const axis = (n, N) => Array.from({ length: N }, (_, i) => {
     if (N < n) { const s = n / N, p = i * s, q = Math.min(n, p + s), o = []; for (let j = Math.floor(p); j < q - 1e-6; j++) o.push([j, (Math.min(j + 1, q) - Math.max(j, p)) / (q - p)]); return o; }
     const c = Math.max(0, Math.min(n - 1, (i + 0.5) * n / N - 0.5)), j = Math.min(n - 1, Math.floor(c)); return [[j, 1 - (c - j)], [Math.min(n - 1, j + 1), c - j]];
@@ -63,5 +64,7 @@ function boxes(p, [ox, oy, sw, sh], w, h, SIZE, least = LEAST) {
 
 export async function readBreaks(gray, w, h) {
   const s = await model('fracture'), n = s.inputMetadata[0].shape[2], size = typeof n === 'number' ? n : 768, { d, box } = prepare(gray, w, h, size);
-  const out = await s.run({ image: new Tensor('float32', d, [1, 3, size, size]) }); return boxes(out.boxes.data, box, w, h, size);
+  const out = await s.run({ image: new Tensor('float32', d, [1, 3, size, size]) }); const found = boxes(out.boxes.data, box, w, h, size); if (!found.length) return found;
+  // The bone names are extra: without them the boxes still count.
+  try { const part = await readPart(gray, w, h, 0.3); return await nameBones(await model('bone-namer'), Tensor, gray, w, h, found, part, resize); } catch (e) { console.error(e?.message); return found; }
 }

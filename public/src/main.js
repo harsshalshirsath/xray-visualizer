@@ -5,7 +5,7 @@ import { filmToScene, placedAffine, applyAffine, bendAt, sceneToFilm } from './g
 import { Viewer } from './viewer.js';
 import { FilmView, distalDir, localLine, dorsalTilt, shaftStep } from './film.js';
 import { RAYS, TARSALS } from './foot.js';
-import { boneInfo, GROUPS, describeBreak, healing, rangeText, SOURCES } from './info.js';
+import { boneInfo, readBone, GROUPS, describeBreak, healing, rangeText, SOURCES } from './info.js';
 import { openFile, openUrl, findSplit, crop, panels } from './images.js';
 import { sideOf } from './longbones.js';
 import { findPart } from './part.js';
@@ -299,7 +299,15 @@ function findText() {
   if (S.sought === 'failed') return 'The break finder could not be loaded, so this film was <b>not checked for breaks</b>.'; if (S.sought !== 'yes') return '';
   const all = [...(S.finds ?? []), ...(S.sideFinds ?? [])], a = all.filter((q) => q.sure >= 0.3).length, b = all.length - a, n = (k, w) => `${k} ${w} break${k > 1 ? 's' : ''}`;
   if (!all.length) return '<b>No break was detected, but this misses many breaks</b>, above all in the collarbone, fingers, toes and heel. It does not mean the bone is whole.';
-  return `<b>${[a && n(a, 'likely'), b && n(b, 'possible')].filter(Boolean).join(' and ')}</b> ${all.length > 1 ? 'are' : 'is'} marked on the film${S.sideFinds?.length ? ', both views counted' : ''}. The finder can be wrong and can miss breaks, so check the film yourself.`;
+  return `<b>${[a && n(a, 'likely'), b && n(b, 'possible')].filter(Boolean).join(' and ')}</b> ${all.length > 1 ? 'are' : 'is'} marked on the film${S.sideFinds?.length ? ', both views counted' : ''}. ${boneText(all.filter((q) => q.sure >= 0.3))} The finder can be wrong and can miss breaks, so check the film yourself.`;
+}
+// Arm or leg, once the body part is read for certain.
+function limbOf() { return S.partSure >= 0.6 ? { hand: 'arm', forearm: 'arm', upper: 'arm', elbow: 'arm', leg: 'leg', limb: 'leg', thigh: 'leg', foot: 'leg' }[S.part] : null; }
+// Which bones look broken, and a guess whether one is in many pieces. That guess was wrong on small foot bones.
+function boneText(L) {
+  let N = [...new Set(L.map((q) => readBone(q, limbOf())).filter(Boolean))]; N = N.filter((n) => !n.includes(' or ') || !n.split(' or ').some((b) => N.includes(b))); if (!N.length) return '';
+  const long = L.every((q) => /^(radius|ulna|humerus|femur|tibia|fibula)$/.test(q.bone)), many = long && L.every((q) => q.pieces >= 0.7), few = long && L.every((q) => q.pieces <= 0.3), s = L.length > 1 ? 'They look' : 'It looks';
+  return ` The broken bone${N.length > 1 ? 's look' : ' looks'} like the <b>${N.length > 1 ? `${N.slice(0, -1).join(', the ')} and the ${N.at(-1)}` : N[0]}</b>.${many ? ` ${s} shattered into several pieces, but that is a guess.` : few ? ` ${s} like ${L.length > 1 ? 'simple breaks' : 'a simple break'}, not shattered, but that is a guess.` : ''}`;
 }
 // The bone that fills most of the middle of a box, long bones only.
 function boneUnder(q) {
@@ -317,7 +325,7 @@ async function cutFinds(step) {
   const token = S.token, out = []; showFilm('front');
   for (const q of (S.finds ?? []).filter((x) => x.sure >= 0.3).slice(0, 4)) {
     const g = 6 / S.film.mmPerPx, hit = step && step.at[0] > q.x0 - g && step.at[0] < q.x1 + g && step.at[1] > q.y0 - g && step.at[1] < q.y1 + g, key = hit ? step.bone : boneUnder(q);
-    if (!key || S.fractures.some((f) => f.bone === key) || (key === 'femur' && nearHip(q)) || (key === 'humerus' && nearShoulder(q))) continue; const fr = await autoBreak({ bone: key, at: hit ? step.at : [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2], box: q }); if (S.token !== token) return []; if (fr) out.push(fr);
+    if (!key || S.fractures.some((f) => f.bone === key) || (key === 'femur' && nearHip(q)) || (key === 'humerus' && nearShoulder(q))) continue; const fr = await autoBreak({ bone: key, at: hit ? step.at : [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2], box: q }); if (S.token !== token) return []; if (fr) { out.push(fr); q.cut = key; }
   }
   if (out.length) { S.active = 0; select(out[0].bone); S.panel = 'break'; setView('film'); ui(); } return out;
 }
@@ -518,7 +526,7 @@ function setView(v) {
 // Back to the starting view: everything shown, together, seen as on the film.
 function resetView() { viewer.open = 0; viewer.explode = 0; viewer.isolate = false; viewer.hidden.clear(); viewer.apply(); S.wholeFilm = false; $('#film-fit').textContent = 'Whole film'; film.fit(film.focus ?? [0, 0, film.w, film.h]); setView('film'); ui(); }
 function select(k) { S.selected = k; const i = S.fractures.findIndex((f) => f.bone === k); if (i >= 0 && S.fractures[S.active]?.bone !== k) S.active = i; if (!k && viewer.isolate) viewer.isolate = false; viewer.select(k); sync(); ui(); }
-function sync() { film.model = { film: S.film, bones: metaFor(), mirror: S.mirror, placements: S.placements, fractures: S.fractures, active: S.active, selected: S.selected, finds: S.finds, sideFinds: S.sideFinds, panels: S.opened?.panels }; film.draw(); }
+function sync() { film.model = { film: S.film, bones: metaFor(), mirror: S.mirror, placements: S.placements, fractures: S.fractures, active: S.active, selected: S.selected, finds: S.finds, sideFinds: S.sideFinds, limb: limbOf(), panels: S.opened?.panels }; film.draw(); }
 const sideBox = () => { const m = S.measure ?? []; if (m.length < 4) return null; const x = m.map((p) => p[0]), y = m.map((p) => p[1]), cx = (Math.min(...x) + Math.max(...x)) / 2, cy = (Math.min(...y) + Math.max(...y)) / 2, r = Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) * 1.1; return [cx - r, cy - r, cx + r, cy + r]; };
 function showFilm(w) { if (w === 'side' && !S.side) return; const side = w === 'side'; if (film.side === side) return; film.side = side; if (!side && film.mode === 'measure') say(null); film.keep = film.keep ?? {}; const img = side ? S.side : { gray: S.gray, width: S.film.width, height: S.film.height }; const f = film.focus; film.focus = side ? sideBox() : S.sampleFocus ?? f ?? null; if (side) S.sampleFocus = f; film.measure = S.measure; film.setImage(img.gray, img.width, img.height); film.setMode(side && document.body.dataset.mode === 'advanced' ? 'measure' : 'view'); ui(); }
 

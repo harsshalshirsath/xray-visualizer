@@ -32,6 +32,15 @@ Object.assign(FIXED, {
   lcun: ['Lateral cuneiform', 'Lateral cuneiform', 'Tarsals', 'Wedge-shaped bone behind the 3rd metatarsal.', 'Rarely broken alone. Look for a Lisfranc injury.']
 });
 
+// The broken bone as the reader names it. Not sure enough: both of the two best names. Radius and ulna, and
+// tibia and fibula, are the pairs it mixes up. limb: 'arm' or 'leg' where the body part is known for certain.
+const READ_AS = { finger: 'finger bone', toe: 'toe bone', carpal: 'carpal bone', tarsal: 'tarsal bone', patella: 'kneecap', clavicle: 'collarbone', scapula: 'shoulder blade', calcaneus: 'heel bone' };
+const PAIR = { radius: 'radius or ulna', ulna: 'radius or ulna', tibia: 'tibia or fibula', fibula: 'tibia or fibula' }, NOT_IN = { arm: /^(tibia|fibula|femur|patella|pelvis|toe|metatarsal|calcaneus|tarsal)$/, leg: /^(radius|ulna|humerus|carpal|metacarpal|finger|clavicle|scapula)$/ };
+export function readBone(q, limb) {
+  const n = (b) => READ_AS[b] ?? b; if (q.cut) return boneInfo(q.cut).name.toLowerCase(); if (!q.bone) return null;
+  const L = [q.bone, q.second].filter((b) => !NOT_IN[limb]?.test(b)); if (!L.length) return null; if (L[0] === q.bone && q.boneSure >= 0.5) return n(q.bone);
+  return L.length === 1 || PAIR[L[0]] === PAIR[L[1]] ? PAIR[L[0]] ?? (L.length === 1 ? n(L[0]) : `${n(L[0])} or ${n(L[1])}`) : `${n(L[0])} or ${n(L[1])}`;
+}
 export function boneInfo(key) {
   if (FIXED[key]) { const [name, short, group, what, watch] = FIXED[key]; return { name, short, group, what, watch }; }
   const n = +key[2], f = FINGER[n], kind = key.slice(0, 2);
