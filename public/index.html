@@ -10,6 +10,13 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="body.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+<script>
+// Lets the CT part finder use several cores (see sw.js). Needs one reload on the first visit, done only before anything is opened.
+if ('serviceWorker' in navigator && isSecureContext && !crossOriginIsolated) {
+  let busy = false; for (const t of ['pointerdown', 'keydown', 'drop']) addEventListener(t, () => { busy = true; }, { once: true, capture: true });
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { let done; try { done = sessionStorage.getItem('cores'); sessionStorage.setItem('cores', '1'); } catch { done = 1; } if (!done && !busy && performance.now() < 4000) location.reload(); }).catch(() => {});
+}
+</script>
 </head>
 <body data-mode="basic" data-tab="xray">
 <header>

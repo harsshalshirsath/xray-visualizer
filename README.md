@@ -51,7 +51,7 @@ Then open http://localhost:8765. There is nothing to install or build.
 | Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
 | X-ray of the chest, skull, spine, foot, teeth | Not supported |
 | Finding the break for you | Not supported. You trace it |
-| Your own CT, MRI or cone beam CT | Opens in 2D and 3D, without part names |
+| Your own CT, MRI or cone beam CT | Opens in 2D and 3D. On a CT, up to 117 bones and organs are found and named in the browser. An MRI gets no names |
 | Finding disease or injury on any scan | Not supported |
 
 One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back of the hand, the patient's exact bone shape, or true size. The app says which numbers come from the film and which are assumed. The bones are one reference adult, fitted to the film.
@@ -62,7 +62,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 2. A radiologist or orthopaedic surgeon to check the samples, the bone fit and the wording.
 3. A measured error for the bone placement, on many films from different hospitals, ages and hand positions.
 4. Child bones with growth plates, and more body parts.
-5. Automatic naming of parts in a user's own CT or MRI. This needs a server with a lot of memory, or a graphics card.
+5. Naming parts in a user's own MRI, and hands, forearms, lower legs and feet on CT.
 6. Privacy, consent and medical device rules for the country it is used in, before any use on patients.
 
 ## Folders
