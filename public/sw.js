@@ -1,4 +1,4 @@
-// GitHub Pages cannot send the two headers a browser needs before it lets a page use several
+// Only for hosts that, unlike Vercel (see vercel.json), cannot send the two headers a browser needs before it lets a page use several
 // processor cores. This adds them to the app's own files. It stores nothing.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
