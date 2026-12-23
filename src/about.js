@@ -4,7 +4,9 @@ export const ABOUT = `<h2>About and limits</h2>
 <h3>What works</h3>
 <ul>
 <li><b>Hand and wrist X-rays.</b> The app finds the hand and places all 29 bones by itself. It works best on a straight front view of the whole hand. Check the outlines and drag any bone that is off.</li>
-<li><b>Forearm, lower leg and thigh X-rays.</b> You tap both ends of each bone, and the outline then snaps to the film. Check it before you go on.</li>
+<li><b>Forearm, lower leg and thigh X-rays.</b> The app reads the body part, picks the front view and places the bones by itself. Check the outlines. If they are off, press Correct something and tap the bone ends.</li>
+<li><b>Finding breaks.</b> Only clearly displaced forearm breaks are looked for, and only when the hand is on the film. In a small test on real films it found 1 of 8 broken forearms. Thin breaks and breaks at the wrist are missed, so no result does not mean the bone is whole.</li>
+<li><b>Side view.</b> It is shown next to the front view. Shift and tilt towards the palm or the back are not measured until you place four points on it.</li>
 <li><b>Two views in one picture.</b> The picture can be split into a front and a side view. The side view gives the tilt and the shift towards the front or back, once you place four points on it.</li>
 <li><b>Breaks.</b> You trace the break on the film. The 3D bone is then cut along that line, and moves as far as you drag it. On a forearm, shin or thigh the app first tries to match the loose piece to the film.</li>
 <li><b>Colours.</b> Inverted, red and yellow, and even-brightness views can make a thin line easier to see. They do not add information.</li>
@@ -30,7 +32,7 @@ export const ABOUT = `<h2>About and limits</h2>
 <h3>Sources</h3>
 <ul>
 <li>Bones, brain regions, heart and teeth: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>. Simplified, moved and recoloured for this app.</li>
-<li>X-rays: <a href="https://doi.org/10.6084/m9.figshare.22363012">FracAtlas</a>, Abedeen et al. 2023, CC BY 4.0. Made smaller. The break lines and measurements were added by eye while building this app and were not checked by a radiologist.</li>
+<li>X-rays: <a href="https://doi.org/10.6084/m9.figshare.22363012">FracAtlas</a>, Abedeen et al. 2023, CC BY 4.0. Made smaller, and also used with <a href="https://doi.org/10.17632/rscbjbr9sj.2">chest X-rays by Kermany et al. 2018</a>, CC BY 4.0, to train the body part reader. The break lines and measurements were added by eye while building this app and were not checked by a radiologist.</li>
 <li>CT scans and their named parts: <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset v2</a>, Wasserthal et al. 2023, CC BY 4.0. Cropped, made coarser, and turned into 3D surfaces.</li>
 <li>Brain MRI: <a href="https://openneuro.org/datasets/ds000001">OpenNeuro ds000001</a>, Schonberg et al. 2012, public domain (CC0). The face was removed by the dataset’s authors.</li>
 <li>Software: three.js, MediaPipe, NiiVue, dcm2niix, delaunator and robust-predicates. Their licences are in the code.</li>

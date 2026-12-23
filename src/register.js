@@ -97,7 +97,7 @@ export function edgeMap(gray, w, h, pxPerMm, sigmaMm) {
   const local = boxBlur(mag, w, h, Math.max(3, Math.round(6 * pxPerMm)));
   let mean = 0; for (const v of local) mean += v; mean /= local.length;
   for (let i = 0; i < gx.length; i++) { const k = 1 / (local[i] + mean * 0.35 + 1e-6); gx[i] *= k; gy[i] *= k; }
-  return { gx, gy, w, h };
+  return { gx, gy, g, w, h };
 }
 
 // How well one outline sits on "bright inside, dark outside" edges.

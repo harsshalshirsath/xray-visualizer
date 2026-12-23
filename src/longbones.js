@@ -73,7 +73,9 @@ export function track(e, bone, f, { fine = false, jump = 0, cutAt = null, reach 
   for (let s = st.length - 1; s >= 0; s--) { const i = q % N; pathC[s] = (Math.floor(i / nf) - c0) * dc; pathW[s] = F[i % nf]; if (s) { const p = back[s - 1][q]; if (q >= N && p < N) step = s; q = p; } }
   const shaft = b / st.length / 2, endS = [0, 1].map((end) => {
     let best = -1; const c = end ? pathC.at(-1) : pathC[0], w = end ? pathW.at(-1) : pathW[0];
-    for (const dy of fine ? [0] : [-3, 0, 3]) { let t = 0, n = 0; for (const [x, y, ux, uy, l, k] of S.caps) { if (k !== end) continue; const p = at(f, x * w + c, y + dy), r = sample(e, p[0], p[1], (f.ax * ux + f.bx * uy) / lx, (f.ay * ux + f.by * uy) / lx); n += l; t += l * (r ?? 0); } best = Math.max(best, t / (n || 1)); }
+    for (const dy of fine ? [0] : [-3, 0, 3]) { let t = 0, n = 0; for (const [x, y, ux, uy, l, k] of S.caps) { if (k !== end) continue; const p = at(f, x * w + c, y + dy), r = sample(e, p[0], p[1], (f.ax * ux + f.bx * uy) / lx, (f.ay * ux + f.by * uy) / lx); n += l; if (r > 0 && e.g) { // the edge of the exposed area is not a bone end
+        const o = at(f, x * w + c + 7 * ux, y + dy + 7 * uy), ix = Math.round(o[0]), iy = Math.round(o[1]); if (ix < 0 || iy < 0 || ix >= e.w || iy >= e.h || e.g[iy * e.w + ix] < 0.04) continue; }
+      t += l * (r ?? 0); } best = Math.max(best, Math.min(1, t / (n || 1))); }
     return best;
   });
   return { score: shaft + ends * (endS[0] + endS[1]) / 2, shaft, ends: endS, y: st.map((s) => s[0]), c: pathC, w: pathW, step };
@@ -84,29 +86,43 @@ const outline = (bone, p, mirror, mm) => { const f = frame(bone, p, mirror, mm);
 
 export function relations(bones, keys) {
   const rest = (k) => { const [p, d] = bones[k].rest; return { c: [(p[0] + d[0]) / 2, (p[1] + d[1]) / 2], a: Math.atan2(d[0] - p[0], d[1] - p[1]) }; }, R0 = rest(keys.at(-1));
-  return Object.fromEntries(keys.map((k) => { const r = rest(k); return [k, { x: r.c[0] - R0.c[0], y: r.c[1] - R0.c[1], a: r.a }]; }));
+  return Object.fromEntries(keys.map((k) => { const r = rest(k); return [k, { x: r.c[0] - R0.c[0], y: r.c[1] - R0.c[1], a: r.a, main: k === keys.at(-1) }]; }));
 }
 // X: centre of the main bone on the film, direction of the limb (radians, y down), px per mm.
-function pose(bone, r, X, mirror) {
-  const ux = Math.cos(X[2]), uy = Math.sin(X[2]), vx = -uy * mirror, vy = ux * mirror, a = X[2] + r.a * mirror, cx = X[0] + (ux * r.y + vx * r.x) * X[3], cy = X[1] + (uy * r.y + vy * r.x) * X[3], k = X[3], c = Math.cos(a), s = Math.sin(a);
+// X[4], X[5]: how far the smaller bone sits from its usual place beside the main one, in mm and
+// radians. A rolled limb needs this.
+function pose(bone, r0, X, mirror) {
+  const r = r0.main ? r0 : { x: r0.x + (X[4] ?? 0), y: r0.y, a: r0.a + (X[5] ?? 0) }, ux = Math.cos(X[2]), uy = Math.sin(X[2]), vx = -uy * mirror, vy = ux * mirror, a = X[2] + r.a * mirror, cx = X[0] + (ux * r.y + vx * r.x) * X[3], cy = X[1] + (uy * r.y + vy * r.x) * X[3], k = X[3], c = Math.cos(a), s = Math.sin(a);
   return { ax: -s * mirror * k, ay: c * mirror * k, bx: c * k, by: s * k, tx: cx, ty: cy };
 }
 
-export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, ends = null } = {}) {
-  const rel = relations(bones, keys), total = Math.max(...keys.map((k) => bones[k].bounds[1][1] - bones[k].bounds[0][1])), diag = Math.hypot(w, h);
+export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, ends = null, near = null } = {}) {
+  // near: what is already known. angle and spread: direction from the body end to the far end.
+  // far: where the far end lies, within reach bone mm. mirror: which way round.
+  const half = (bones[keys.at(-1)].bounds[1][1] - bones[keys.at(-1)].bounds[0][1]) / 2, turnOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const rel = relations(bones, keys);
+  // The far end is judged by the middle between the two bones.
+  const beside1 = keys.length < 2 ? 0 : (() => { const [a, b] = keys.map((k) => rel[k]), h = (bones[keys[0]].bounds[1][1] - bones[keys[0]].bounds[0][1]) / 2; return (a.x - Math.sin(a.a) * h - b.x + Math.sin(b.a) * h) / 2; })();
+  const tip = (X, mirror) => { const u = [Math.cos(X[2]), Math.sin(X[2])], l = half + (near.inset ?? 0), q = beside1 * mirror; return [X[0] + (u[0] * l - u[1] * q) * X[3], X[1] + (u[1] * l + u[0] * q) * X[3]]; };
+  const fits = (X, mirror) => { if (!near) return true; if (near.mirror && near.mirror !== mirror || turnOff(X[2], near.angle) > near.spread) return false; if (!near.far) return true; const t = tip(X, mirror); return Math.hypot(t[0] - near.far[0], t[1] - near.far[1]) < near.reach * X[3]; };
+  const total = Math.max(...keys.map((k) => bones[k].bounds[1][1] - bones[k].bounds[0][1])), diag = Math.hypot(w, h);
   const segs = Object.fromEntries(keys.map((k) => { const o = bones[k].outline, out = []; for (let i = 1; i < o.length; i += 2) { const a = o[i - 1], b = o[i], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ey / l, -ex / l]); } return [k, out]; }));
   const cache = new Map(), edges = (k, mm) => { const id = `${mm}_${Math.round(Math.log(k) / 0.15)}`; if (!cache.has(id)) cache.set(id, edgeMap(gray, w, h, k, mm)); return cache.get(id); };
   const rough = (e, X, mirror) => { let s = 0, n = 0; for (const b of keys) { const f = pose(bones[b], rel[b], X, mirror), k = X[3]; for (const [x, y, nx, ny] of segs[b]) { const p = at(f, x, y), r = sample(e, p[0], p[1], (f.ax * nx + f.bx * ny) / k, (f.ay * nx + f.by * ny) / k); n++; if (r !== null) s += r; } } return s / n; };
-  const judge = (e, X, mirror, opt) => keys.reduce((s, b) => s + track(e, bones[b], pose(bones[b], rel[b], X, mirror), opt).score, 0) / keys.length;
+  // Two bones may cross on the film, but not at the far end, where they lie side by side.
+  const apart = (X) => { if (keys.length < 2 || !X[4] && !X[5]) return 0; const [a, b] = keys.map((k) => rel[k]), h = (bones[keys[0]].bounds[1][1] - bones[keys[0]].bounds[0][1]) / 2, g = (x, t) => x - Math.sin(t) * h, was = g(a.x, a.a) - g(b.x, b.a), is = g(a.x + X[4], a.a + X[5]) - g(b.x, b.a); return 0.004 * Math.abs(X[4]) + 0.3 * Math.abs(X[5]) + 0.05 * Math.max(0, Math.abs(was) * 0.75 - is * Math.sign(was)); };
+  const judge = (e, X, mirror, opt) => keys.reduce((s, b) => s + track(e, bones[b], pose(bones[b], rel[b], X, mirror), opt).score, 0) / keys.length - apart(X);
+  // The same, but the main bone may not use the edges of the bone already placed next to it.
+  const strict = (e, X, mirror, opt) => { let s = 0, avoid = null; for (const b of keys) { const f = pose(bones[b], rel[b], X, mirror); s += track(e, bones[b], f, { ...opt, avoid }).score; avoid = bones[b].outline.map(([x, y]) => at(f, x, y)); } return s / keys.length - apart(X); }, fine = near && keys.length === 2 ? strict : judge;
   let pool = [];
   if (ends) { // the person tapped the two ends of the limb
     const [a, b] = ends, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (const mirror of [1, -1]) for (const f of [0.95, 1, 1.05]) pool.push({ s: 1, mirror, X: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ang, L / total * f] });
   } else {
-    const scales = spacing ? [1 / spacing] : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
+    const scales = spacing ? [1 / spacing] : near?.scale ? [0.62, 0.7, 0.78, 0.87, 0.96, 1.06, 1.17, 1.3, 1.45].map((v) => near.scale * v) : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
     scales.forEach((k, si) => {
       const px = total / 125, W = Math.max(24, Math.round(w / k / px)), H = Math.max(24, Math.round(h / k / px)), g = resize(gray, w, h, W, H), e = edgeMap(g, W, H, 1 / px, 1.5 * px), f = W / w, found = [];
-      for (let t = 0; t < 60; t++) for (const mirror of [1, -1]) for (let cy = H * 0.2; cy <= H * 0.8; cy += 3) for (let cx = W * 0.12; cx <= W * 0.88; cx += 3) { const s = rough(e, [cx, cy, t * 6 * rad, k * f], mirror); if (s > 0.15) found.push({ s, X: [cx / f, cy / f, t * 6 * rad, k], mirror }); }
+      for (let t = 0; t < 60; t++) for (const mirror of [1, -1]) for (let cy = H * (near ? 0 : 0.2); cy <= H * (near ? 1 : 0.8); cy += 3) for (let cx = W * 0.05; cx <= W * 0.95; cx += 3) { if (!fits([cx / f, cy / f, t * 6 * rad, k], mirror)) continue; const s = rough(e, [cx, cy, t * 6 * rad, k * f], mirror); if (s > 0.15) found.push({ s, X: [cx / f, cy / f, t * 6 * rad, k], mirror }); }
       found.sort((a, b) => b.s - a.s); pool.push(...thin(found, 9)); onProgress?.((si + 1) / scales.length * 0.4);
     });
   }
@@ -115,22 +131,24 @@ export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, e
   // Shafts look alike all the way along, so slide and stretch each start before ranking.
   pool.forEach((p, i) => {
     const e = edges(p.X[3], 1.6), k = p.X[3]; let b = { s: judge(e, p.X, p.mirror, opt), X: p.X };
-    for (const d of ends ? [-10, 0, 10] : [-60, -45, -30, -15, 0, 15, 30, 45, 60]) for (const f of spacing || ends ? [1] : [0.92, 1, 1.08]) { const X = [p.X[0] + Math.cos(p.X[2]) * d * k, p.X[1] + Math.sin(p.X[2]) * d * k, p.X[2], k * f], s = judge(e, X, p.mirror, opt); if (s > b.s) b = { s, X }; }
+    for (const d of ends ? [-10, 0, 10] : [-60, -45, -30, -15, 0, 15, 30, 45, 60]) for (const f of spacing || ends ? [1] : [0.92, 1, 1.08]) { const X = [p.X[0] + Math.cos(p.X[2]) * d * k, p.X[1] + Math.sin(p.X[2]) * d * k, p.X[2], k * f, 0, 0]; if (!fits(X, p.mirror)) continue; const s = judge(e, X, p.mirror, opt); if (s > b.s) b = { s, X }; }
     p.s = b.s; p.X = b.X; if (i % 8 === 0) onProgress?.(0.4 + 0.3 * i / pool.length);
   });
   pool = thin(pool.sort((a, b) => b.s - a.s), 8);
   pool.forEach((p, i) => {
-    const e = edges(p.X[3], 1.2), k = p.X[3]; let st = [5 * k, 5 * k, 3 * rad, spacing ? 0 : 0.04 * k]; p.s = judge(e, p.X, p.mirror, opt);
-    for (let it = 0; it < 5; it++) { for (let j = 0; j < 4; j++) for (const g of [1, -1]) { if (!st[j]) continue; const X = p.X.slice(); if (j < 2) { const a = X[2] + (j ? Math.PI / 2 : 0); X[0] += Math.cos(a) * g * st[0]; X[1] += Math.sin(a) * g * st[0]; } else X[j] += g * st[j]; const s = judge(e, X, p.mirror, opt); if (s > p.s) { p.s = s; p.X = X; break; } } st = st.map((v) => v * 0.7); }
+    const e = edges(p.X[3], 1.2), k = p.X[3]; const roll = near && keys.length === 2; let st = [5 * k, 5 * k, 3 * rad, spacing ? 0 : 0.04 * k, roll ? 4 : 0, roll ? 3 * rad : 0]; p.X[4] ??= 0; p.X[5] ??= 0; p.s = fine(e, p.X, p.mirror, opt);
+    for (let it = 0; it < (roll ? 8 : 5); it++) { for (let j = 0; j < 6; j++) for (const g of [1, -1]) { if (!st[j]) continue; const X = p.X.slice(); if (j < 2) { const a = X[2] + (j ? Math.PI / 2 : 0); X[0] += Math.cos(a) * g * st[0]; X[1] += Math.sin(a) * g * st[0]; } else X[j] += g * st[j]; if (Math.abs(X[4]) > 14 || Math.abs(X[5]) > 7 * rad) continue; if (!fits(X, p.mirror)) continue; const s = fine(e, X, p.mirror, opt); if (s > p.s) { p.s = s; p.X = X; break; } } st = st.map((v) => v * (roll ? 0.8 : 0.7)); }
     onProgress?.(0.7 + 0.25 * (i + 1) / pool.length);
   });
-  pool.sort((a, b) => b.s - a.s); const r = pool[0], mm = 1 / r.X[3], placements = {}, steps = [], fit = {};
+  pool.sort((a, b) => b.s - a.s); const r = pool[0], mm = 1 / r.X[3], placements = {}, steps = [], fit = {}; let beside = null;
   for (const k of keys) {
     const b = bones[k], f = pose(b, rel[k], r.X, r.mirror); placements[k] = { P: at(f, ...b.p), D: at(f, ...b.d), w: 1 };
-    const q = settle(b, placements[k], gray, w, h, r.mirror, mm, { map: edges(r.X[3], 0.8), find: false }); placements[k] = q.placement; fit[k] = { shaft: +q.shaft.toFixed(2), ends: q.ends.map((v) => +v.toFixed(2)) }; if (q.step) steps.push({ bone: k, ...q.step });
+    const q = settle(b, placements[k], gray, w, h, r.mirror, mm, { map: edges(r.X[3], 0.8), find: false, avoid: near ? beside : null }); placements[k] = q.placement; beside = outline(b, q.placement, r.mirror, mm); fit[k] = { shaft: +q.shaft.toFixed(2), ends: q.ends.map((v) => +v.toFixed(2)) }; if (q.step) steps.push({ bone: k, ...q.step });
   }
+  // A displaced break shows as the same sideways step in most of the good placements.
+  const seen = []; if (near) for (const p of pool.slice(0, 6)) { let avoid = null; for (const k of keys) { const b = bones[k], f = pose(b, rel[k], p.X, p.mirror), pl = { P: at(f, ...b.p), D: at(f, ...b.d) }, q = settle(b, pl, gray, w, h, p.mirror, 1 / p.X[3], { find: true, avoid }), s = q.step; avoid = outline(b, pl, p.mirror, 1 / p.X[3]); if (s && Math.abs(s.side) > 3.5) seen.push({ p, bone: k, at: at(f, 0, s.y), side: s.side, turn: s.turn, gain: s.gain }); } }
   const other = pool.find((p) => Math.abs(Math.sin((p.X[2] - r.X[2]) / 2)) > 0.3 || Math.hypot(p.X[0] - r.X[0], p.X[1] - r.X[1]) > 25 * r.X[3]);
-  return { placements, mirror: r.mirror, mmPerPx: mm, score: r.s, lead: other ? r.s - other.s : 1, steps, fit, tries: pool.map((p) => ({ s: +p.s.toFixed(3), m: p.mirror, X: p.X.map((v) => +v.toFixed(2)) })) };
+  return { placements, mirror: r.mirror, mmPerPx: mm, score: r.s, lead: other ? r.s - other.s : 1, steps, fit, seen: seen.map(({ p, ...q }) => ({ ...q, rank: pool.indexOf(p) })), tries: pool.map((p) => ({ s: +p.s.toFixed(3), m: p.mirror, X: p.X.map((v) => +v.toFixed(2)) })) };
 }
 function thin(list, n) { const out = []; for (const p of list) { if (out.length >= n) break; if (!out.some((q) => q.mirror === p.mirror && Math.hypot(q.X[0] - p.X[0], q.X[1] - p.X[1]) < 12 * p.X[3] && Math.abs(Math.sin((q.X[2] - p.X[2]) / 2)) < 0.07 && Math.abs(Math.log(q.X[3] / p.X[3])) < 0.06)) out.push(p); } return out; }
 
