@@ -20,6 +20,17 @@ export async function turnedJoints(scout, v) {
   const r = rot(v), l = rot(rot(r)), out = [], both = await Promise.all([r, l].map((q) => scout(q.gray, q.width, q.height))); for (const [i, back] of [(x, y) => [y, v.height - x], (x, y) => [v.width - y, x]].entries()) for (const j of both[i].joints) { const [x, y] = back(j.x, j.y); out.push({ ...j, x, y }); } return out.sort((p, q) => q.sure - p.sure);
 }
 
+// Joints seen when the film gets a dark border of two sizes.
+async function bordered(scout, v) {
+  const k = Math.max(1, Math.ceil(Math.max(v.width, v.height) / 700)), w = Math.floor(v.width / k), h = Math.floor(v.height / k), all = [], small = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) s += v.gray[(y * k + j) * v.width + x * k + i]; small[y * w + x] = s / (k * k); }
+  for (const found of await Promise.all([0.25, 0.5].map(async (part) => {
+    const n = Math.round(w * part), m = Math.round(h * part), W = w + 2 * n, H = h + 2 * m, g = new Uint8ClampedArray(W * H); for (let y = 0; y < h; y++) g.set(small.subarray(y * w, (y + 1) * w), (y + m) * W + n);
+    return (await readTwice(scout, { gray: g, width: W, height: H })).joints.map((q) => ({ joint: q.joint, x: (q.x - n) * k, y: (q.y - m) * k, sure: q.sure }));
+  }))) all.push(...found);
+  return all;
+}
+
 // Where to start from: one or more sets of joints to try. Films where none is clear are looked at again
 // lying on their side, then with a dark border of two sizes, which shows joints near the edge or beside
 // a bad break. Those weak signs can be off, so the best few are all tried.
@@ -27,12 +38,7 @@ export async function turnedJoints(scout, v) {
 export async function starts(scout, v, joints = [], foot = false) {
   const keep = (J) => foot ? J.filter((q) => q.joint !== 'knee' || q.sure >= 0.6) : J; joints = keep(joints);
   const clear = (J) => J.some((q) => (q.joint === 'knee' && q.sure > 0.35) || (q.joint === 'ankle' && q.sure > 0.5)); if (clear(joints)) return [joints]; const t = keep(await turnedJoints(scout, v)); if (clear(t)) return [t];
-  const k = Math.max(1, Math.ceil(Math.max(v.width, v.height) / 700)), w = Math.floor(v.width / k), h = Math.floor(v.height / k), all = foot ? [...joints] : [], small = new Uint8ClampedArray(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) s += v.gray[(y * k + j) * v.width + x * k + i]; small[y * w + x] = s / (k * k); }
-  for (const found of await Promise.all([0.25, 0.5].map(async (part) => {
-    const n = Math.round(w * part), m = Math.round(h * part), W = w + 2 * n, H = h + 2 * m, g = new Uint8ClampedArray(W * H); for (let y = 0; y < h; y++) g.set(small.subarray(y * w, (y + 1) * w), (y + m) * W + n);
-    return (await readTwice(scout, { gray: g, width: W, height: H })).joints.map((q) => ({ joint: q.joint, x: (q.x - n) * k, y: (q.y - m) * k, sure: q.sure }));
-  }))) all.push(...found);
+  const all = [...(foot ? joints : []), ...await bordered(scout, v)];
   const out = [], sure = keep(all), near = 0.1 * Math.max(v.width, v.height); for (const q of sure.filter((j) => j.sure > 0.2 && /knee|ankle/.test(j.joint) && j.x > 0 && j.y > 0 && j.x < v.width && j.y < v.height).sort((a, b) => b.sure - a.sure)) if (out.length < 4 && out.every(([p]) => p.joint !== q.joint || Math.hypot(p.x - q.x, p.y - q.y) > near)) out.push([{ ...q, sure: 0.6, weak: q.sure }]); return out;
 }
 
@@ -60,4 +66,17 @@ export async function wholeLeg({ view: v, joints: J, bones, run }) {
     const [t2, l2] = await Promise.all([l && run('thigh', { ...thigh(dir(l, 'tibia'), bend), far: l.placements.tibia.P, reach: 20, mirror: l.mirror }, l.mmPerPx, 1), t && run('leg', { ...shin, angle: dir(t, 'femur'), spread: bend, body: t.placements.femur.D, bodyReach: 20, mirror: t.mirror }, t.mmPerPx, 0)]); return best(l && join(l, t2), t && join(l2, t));
   };
   const a = await both(base.spread, wide ? 2.4 : 0.9); return ankle || a && a.low >= 1.1 ? a : best(a, await both(Math.PI, 2.4));
+}
+
+// A hip film: the thigh bone is placed from the hip joint. With both hips on the film, the one beside a
+// likely break is taken, else the better fit. The pelvis is not placed.
+export async function hipThigh({ scout, view: v, joints, finds = [], run }) {
+  const inside = (q) => q.x > 0 && q.y > 0 && q.x < v.width && q.y < v.height; let H = joints.filter((q) => q.joint === 'hip' && q.sure >= 0.3), weak = false;
+  if (!H.length) { weak = true; for (const q of [...joints, ...await bordered(scout, v)].filter((j) => j.joint === 'hip' && j.sure > 0.2 && inside(j)).sort((a, b) => b.sure - a.sure)) if (H.every((p) => Math.hypot(p.x - q.x, p.y - q.y) > 0.1 * Math.max(v.width, v.height))) H.push(q); }
+  const b = [...finds].filter((q) => q.sure >= 0.3).sort((p, q) => q.sure - p.sure)[0], far = (q) => Math.hypot(q.x - (b.x0 + b.x1) / 2, q.y - (b.y0 + b.y1) / 2); H = H.slice(0, 2); if (b && H.length > 1 && !weak) H = [H.sort((p, q) => far(p) - far(q))[0]];
+  const R = await Promise.all(H.map((q, i) => run('thigh', { close: true, angle: Math.PI / 2, spread: 0.7, body: [q.x, q.y], bodyReach: 60 }, v.spacing ?? null, i))), r = R.filter(Boolean).sort((p, q) => q.score - p.score)[0];
+  if (r && r.score >= (weak ? 1.5 : 1.4)) return { ...r, weak, good: true }; if (H.length && !weak) return r ? { ...r, weak, good: false } : null;
+  // No joint in sight: try places along the top, and trust only a fit that follows the shaft closely.
+  const T = []; for (const x of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) T.push(run('thigh', { close: true, angle: Math.PI / 2, spread: 0.6, body: [x * v.width, 0.12 * v.height], bodyReach: 70 }, v.spacing ?? null, T.length % 2));
+  const t = (await Promise.all(T)).filter((q) => q && q.score >= 1.38 && q.fit.femur.shaft >= 0.7).sort((p, q) => q.score + q.fit.femur.shaft - p.score - p.fit.femur.shaft)[0]; return t ? { ...t, weak: true, good: true } : null;
 }
