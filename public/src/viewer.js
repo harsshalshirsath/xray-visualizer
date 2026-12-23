@@ -13,7 +13,7 @@ float fbm(vec3 p){return vn(p)*.5+vn(p*2.1)*.27+vn(p*4.3)*.15+vn(p*8.7)*.08;}
 `;
 
 function boneMaterial() {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.62, clearcoat: 0.12, clearcoatRoughness: 0.6, sheen: 0.25, sheenRoughness: 0.7, sheenColor: 0xffe8c8 });
+  const m = new THREE.MeshPhysicalMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, color: 0xffffff, roughness: 0.62, clearcoat: 0.12, clearcoatRoughness: 0.6, sheen: 0.25, sheenRoughness: 0.7, sheenColor: 0xffe8c8 });
   m.userData.tint = { value: new THREE.Color(0, 0, 0) };
   m.onBeforeCompile = (s) => {
     s.uniforms.uTint = m.userData.tint;
@@ -90,7 +90,8 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, r.domElement); this.controls.enableDamping = true; this.controls.dampingFactor = 0.12; this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.dirty = true);
     this.root = new THREE.Group(); s.add(this.root);
-    this.bones = new Map(); this.hidden = new Set(); this.names = 'all'; this.explode = 0; this.isolate = false; this.selected = null; this.xray = 0; this.showSeams = true; this.open = 0;
+    this.bones = new Map(); this.hidden = new Set(); this.names = 'all'; this.explode = 0; this.isolate = false; this.selected = null; this.xray = 0; this.showSeams = true; this.open = 0; this.mesh = false;
+    this.wire = new THREE.MeshBasicMaterial({ color: 0x3a6ea5, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false });
     this.ray = new THREE.Raycaster();
     let down = null;
     r.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
@@ -118,7 +119,7 @@ export class Viewer {
     this.removeBone(key);
     const group = new THREE.Group(), mat = boneMaterial(), meshes = [];
     for (const p of broken.pieces) {
-      const m = new THREE.Mesh(pieceGeometry(p.mesh, p.moves), mat); m.castShadow = m.receiveShadow = true; m.userData.key = key; m.userData.away = p.away ?? [0, 0]; group.add(m); meshes.push(m);
+      const m = new THREE.Mesh(pieceGeometry(p.mesh, p.moves), mat); m.castShadow = m.receiveShadow = true; m.userData.key = key; m.userData.away = p.away ?? [0, 0]; m.wire = new THREE.Mesh(m.geometry, this.wire); m.wire.raycast = () => {}; m.add(m.wire); group.add(m); meshes.push(m);
     }
     const seamGroup = new THREE.Group();
     const lm = new THREE.LineBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.95 });
@@ -161,7 +162,7 @@ export class Viewer {
       const only = this.isolate && this.selected;
       b.group.visible = !this.hidden.has(b.key); b.ghost = !!(only && b.key !== this.selected);
       b.mat.transparent = b.ghost; b.mat.opacity = b.ghost ? 0.10 : 1; b.mat.depthWrite = !b.ghost;
-      b.meshes.forEach((m) => { m.castShadow = !b.ghost; });
+      b.meshes.forEach((m) => { m.castShadow = !b.ghost; m.wire.visible = this.mesh && !b.ghost; });
       const sel = b.key === this.selected; b.mat.userData.tint.value.setRGB(...(sel && !only ? [-0.13, -0.02, 0.06] : [0, 0, 0]));
       const d = b.centre.clone().sub(c); b.group.position.copy(b.base).add(new THREE.Vector3(d.x, d.y * 0.7, d.z * 1.5).multiplyScalar(this.explode));
       for (const m of [...b.meshes, ...b.seamGroup.children]) m.position.set(m.userData.away[0] * this.open, m.userData.away[1] * this.open, 0);
@@ -170,6 +171,12 @@ export class Viewer {
     }
     if (this.plane) { this.plane.visible = this.xray > 0; this.plane.material.opacity = this.xray; }
     this.dirty = true;
+  }
+
+  // How many other bones stand between the camera and a point, seen from this direction.
+  blocked(key, [x, y, z], dir) {
+    const d = new THREE.Vector3(...dir).normalize(), c = new THREE.Vector3(x, y, z); this.ray.set(c.clone().addScaledVector(d, 1500), d.clone().negate()); this.root.updateMatrixWorld(true);
+    const list = [...this.bones.values()].filter((b) => b.key !== key && b.group.visible && !b.ghost).flatMap((b) => b.meshes); return new Set(this.ray.intersectObjects(list, false).filter((q) => q.distance < 1500).map((q) => q.object.userData.key)).size;
   }
 
   select(key) { this.selected = key; this.apply(); }
@@ -219,8 +226,19 @@ export class Viewer {
       }
       if (!moved) break;
     }
+    for (const l of L) { l.x = Math.min(w - l.w / 2, Math.max(l.w / 2, l.x)); l.y = Math.min(h - l.h / 2, Math.max(l.h / 2, l.y)); }
+    // Too crowded, as on a hand or foot: two tidy columns beside the bones, in the order of the bones.
+    const clash = L.some((a, i) => L.some((c, j) => j > i && (a.w + c.w) / 2 - Math.abs(a.x - c.x) > 1 && (a.h + c.h) / 2 - Math.abs(a.y - c.y) > 1));
+    if (clash) {
+      const x0 = Math.min(...L.map((l) => l.ax)), x1 = Math.max(...L.map((l) => l.ax)), by = [...L].sort((a, c) => a.ax - c.ax), room = Math.floor((h - 8) / L[0].h), cut = by.length >> 1;
+      for (const [side, C] of [[-1, by.slice(0, cut)], [1, by.slice(cut)]]) {
+        const keep = [...C].sort((a, c) => (c.b.key === this.selected) - (a.b.key === this.selected) || c.b.box.getSize(new THREE.Vector3()).length() - a.b.box.getSize(new THREE.Vector3()).length()).slice(0, room); for (const l of C) if (!keep.includes(l)) { l.off = true; l.b.el.style.display = l.b.line.style.display = 'none'; }
+        keep.sort((a, c) => a.ay - c.ay); let y = 4; for (const l of keep) { l.y = Math.max(y + l.h / 2, l.ay); y = l.y + l.h / 2; } let top = h - 4; for (const l of [...keep].reverse()) { l.y = Math.min(l.y, top - l.h / 2); top = l.y - l.h / 2; }
+        for (const l of keep) l.x = side < 0 ? Math.max(l.w / 2, x0 - 24 - l.w / 2) : Math.min(w - l.w / 2, x1 + 24 + l.w / 2);
+      }
+    }
     for (const l of L) {
-      l.x = Math.min(w - l.w / 2, Math.max(l.w / 2, l.x)); l.y = Math.min(h - l.h / 2, Math.max(l.h / 2, l.y));
+      if (l.off) continue;
       l.b.el.style.transform = `translate(${(l.x - l.b.tw / 2).toFixed(1)}px,${(l.y - l.b.th / 2).toFixed(1)}px)`;
       const a = l.b.line; a.setAttribute('x1', l.ax); a.setAttribute('y1', l.ay); a.setAttribute('x2', l.x + (l.ax < l.x ? -1 : 1) * Math.min(l.b.tw / 2, Math.abs(l.ax - l.x))); a.setAttribute('y2', l.y);
     }

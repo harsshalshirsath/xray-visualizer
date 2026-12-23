@@ -60,7 +60,7 @@ export function describeBreak(key, bone, localLine, count, fr) {
   }
   const dx = localLine.at(-1)[0] - localLine[0][0], dy = localLine.at(-1)[1] - localLine[0][1];
   const angle = Math.round(Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI);
-  // A break cut in by the app is a straight line, so its angle says nothing about the real break.
+  // The line of a break cut in by the app is only an estimate, so no type is named from it.
   const unread = !!fr.auto && !fr.pattern, pattern = unread ? 'type not read from the film' : fr.pattern ? fr.pattern : count > 1 ? 'multifragmentary (comminuted)' : angle < 30 ? 'transverse' : angle < 65 ? 'oblique' : 'steep oblique or longitudinal';
   const shift = Math.hypot(fr.across ?? 0, fr.apart ?? 0, fr.depth ?? 0), bend = Math.hypot(fr.turn ?? 0, fr.tilt ?? 0);
   const displaced = shift >= 1 || bend >= 5;

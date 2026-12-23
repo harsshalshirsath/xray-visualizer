@@ -74,7 +74,8 @@ export class FilmView {
     this.s = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) * 0.98; this.ox = W / 2 - (b[0] + b[2]) / 2 * this.s; this.oy = H / 2 - (b[1] + b[3]) / 2 * this.s; this.fitted = true; this.draw();
   }
 
-  zoomAt([x, y], k) { k = Math.min(12, Math.max(0.05, this.s * k)) / this.s; this.ox = x - (x - this.ox) * k; this.oy = y - (y - this.oy) * k; this.s *= k; this.fitted = false; this.draw(); }
+  // The film never gets smaller than the pane, so a stray scroll cannot shrink it into a corner.
+  zoomAt([x, y], k) { const all = Math.min(this.host.clientWidth / this.w, this.host.clientHeight / this.h) * 0.98; if (k < 1 && this.s * k <= all) { this.fit([0, 0, this.w, this.h]); return; } k = Math.min(12, Math.max(0.05, this.s * k)) / this.s; this.ox = x - (x - this.ox) * k; this.oy = y - (y - this.oy) * k; this.s *= k; this.fitted = false; this.draw(); }
   local(e) { const b = this.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
   toFilm([x, y]) { return [(x - this.ox) / this.s, (y - this.oy) / this.s]; }
 
@@ -165,9 +166,12 @@ export class FilmView {
     }
     for (const [i, p] of (this.side ? [] : m?.panels ?? []).entries()) { const [a, b, c, d] = p.at; x.strokeStyle = 'rgba(124,192,255,.8)'; x.lineWidth = 1.5 * u; x.strokeRect(a, b, c - a, d - b); text(`${i + 1}`, [a + 5 * u, b + 12 * u], '#7cc0ff'); }
     // Where the trained reader sees a break. A dashed box is a weaker sign than a solid one.
+    const tags = [], free = (r) => tags.every((t) => r[0] >= t[2] || r[2] <= t[0] || r[1] >= t[3] || r[3] <= t[1]), [vx0, vy0, vx1, vy1] = [-this.ox * u, -this.oy * u, (this.host.clientWidth - this.ox) * u, (this.host.clientHeight - this.oy) * u];
     for (const q of (this.outlines && this.mode === 'view' && (this.side ? m?.sideFinds : m?.finds)) || []) {
       const likely = q.sure >= 0.3, col = likely ? '#ffb347' : '#ffe08a'; x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 4 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); if (!likely) x.setLineDash([6 * u, 4 * u]); x.strokeStyle = col; x.lineWidth = 2 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); x.setLineDash([]);
-      if (!m.panels) text(likely ? 'Likely break' : 'Possible break', [q.x0 + 5 * u, q.y0 - 12 * u > 0 ? q.y0 - 12 * u : q.y1 + 12 * u], col);
+      if (m.panels) continue; const s = likely ? 'Likely break' : 'Possible break'; x.font = `500 ${12 * u}px system-ui, sans-serif`; const w = x.measureText(s).width + 10 * u, h = 20 * u, X = Math.max(vx0, Math.min(vx1 - w, q.x0));
+      // Above the box, else below it, else further up or down, wherever no other label is.
+      const at = [q.y0 - h - 2 * u, q.y1 + 2 * u, ...[1, 2, 3].flatMap((i) => [q.y0 - (h + 2 * u) * (i + 1), q.y1 + 2 * u + (h + 2 * u) * i])].map((y) => [X, y, X + w, y + h]).find((r) => r[1] >= vy0 && r[3] <= vy1 && free(r)); if (at) { tags.push(at); text(s, [at[0] + 5 * u, at[1] + 10 * u], col); }
     }
     for (const p of this.taps) { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = '#7cc0ff'; x.fill(); }
     if (this.stroke?.length) { path(this.stroke, false); x.strokeStyle = '#ff5a3c'; x.lineWidth = 2.4 * u; x.lineCap = 'round'; x.stroke(); this.stroke.length === 1 && (x.beginPath(), x.arc(...this.stroke[0], 5 * u, 0, 7), x.fillStyle = '#ff5a3c', x.fill()); }

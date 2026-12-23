@@ -19,7 +19,7 @@ Then open http://localhost:8765. It needs Node.js 22.
 
 **X-ray tab**
 
-- *Basic:* open an X-ray and see the bones in 3D, each with its name. Likely breaks are marked on the film and cut into the 3D bone. You can also trace a break yourself.
+- *Basic:* open an X-ray and see the bones in 3D, each with its name. Likely breaks are marked on the film and cut into the 3D bone along the break line read from the film. **Mesh** shows the triangles of the bones. You can also trace a break yourself.
 - *Advanced:* move, tilt and gap the loose piece in millimetres and degrees, measure tilt on a side view, adjust any bone, isolate or spread bones, change brightness and contrast, see healing time by age, region, activity and other risks, and save the case.
 - *Settings* holds every view, picture and healing-time setting in one panel. *Reset view* goes back to the start.
 - Colour views of the film: inverted, red and yellow, even brightness.
@@ -43,7 +43,7 @@ Then open http://localhost:8765. It needs Node.js 22.
 | | Status |
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
-| Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. Body part right on 181 of 184 films from Wikimedia Commons and Kermany et al. that were kept out of training (100 of them chest films). If the bones do not fit the film well, standard bones of that part are shown and labelled as not matched. A picture with several X-rays is split and each one is read on its own. Tap the bone ends to correct |
+| Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. On a leg the thigh, shin and calf bone are placed together from the knee or ankle. Body part right on 181 of 183 films from Wikimedia Commons and Kermany et al. that were kept out of training (100 of them chest films). If the bones do not fit the film well, standard bones of that part are shown and labelled as not matched. A picture with several X-rays is split and each one is read on its own. Tap the bone ends to correct |
 | Finding a break by itself | A trained model marks likely and possible breaks on limb X-rays. On FracAtlas films kept out of training it flagged 72% of 174 broken films and wrongly flagged 4% of 611 unbroken ones, and it found 64% of the single breaks. On children's wrists (GRAZPEDWRI-DX) it flagged 98%, and wrongly flagged 14%. It misses breaks. It is not run on the chest, skull or spine |
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |

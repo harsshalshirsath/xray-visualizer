@@ -36,8 +36,8 @@ function prepare(gray, w, h, Z = 320) {
   return { d, box: [ox / Z, oy / Z, W / Z, H / Z] };
 }
 
-// Joints come back in film pixels, strongest first.
-export async function readPart(gray, w, h, th = 0.3) {
+// Joints come back in film pixels, strongest first. Those under 0.3 are weak hints only.
+export async function readPart(gray, w, h, th = 0.15) {
   const s = await model('scout-v2'), { d, box: [ox, oy, sw, sh] } = prepare(gray, w, h), out = await s.run({ image: new Tensor('float32', d, [1, 3, Z, Z]) });
   const m = out.joints.data, R = [...out.region.data], V = [...out.view.data], top = (a) => a.indexOf(Math.max(...a)), region = REGION[top(R)], all = [], kept = [];
   JOINTS.forEach((joint, c) => {
