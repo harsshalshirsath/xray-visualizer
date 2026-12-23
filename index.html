@@ -8,12 +8,13 @@
 <meta name="theme-color" content="#14171b">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="body.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
 <body data-mode="basic" data-tab="xray">
 <header>
   <h1>X-ray Visualizer</h1>
-  <nav aria-label="Scan type"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button></nav>
+  <nav aria-label="Scan type"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button><button type="button" class="adv" data-tab-to="body" aria-pressed="false">Whole body</button></nav>
   <div class="grow"></div>
   <button type="button" class="link" id="settings" aria-expanded="false" aria-controls="dash">Settings</button>
   <button type="button" class="link" id="about">About and limits</button>
@@ -61,6 +62,9 @@
 <main id="sheet" hidden></main>
 
 <aside id="dash" aria-label="Settings" hidden></aside>
+
+<main id="body-map" hidden></main>
+
 <div id="drop" hidden>Drop the X-ray to open it</div>
 <dialog id="dlg"><form method="dialog"><button class="x" aria-label="Close">Close</button></form><div id="dlg-body"></div></dialog>
 <script type="module" src="src/main.js"></script>

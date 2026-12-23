@@ -10,6 +10,7 @@ export const ABOUT = `<h2>About and limits</h2>
 <li><b>Colours.</b> Inverted, red and yellow, and even-brightness views can make a thin line easier to see. They do not add information.</li>
 <li><b>Photos of printed CT or MRI films.</b> You can straighten the sheet and look through the slices. They cannot be turned into 3D. Ask for the DICOM files instead.</li>
 <li><b>CT and MRI.</b> The samples have named parts. Your own CT, MRI or cone beam CT opens as slices and a 3D view, but without names.</li>
+<li><b>Whole body (Advanced).</b> Injuries from several X-rays and scans are marked on one labelled skeleton, and each opens its own X-ray or scan. It is a standard adult, so distances between injuries are not measured.</li>
 </ul>
 <h3>What it does not do</h3>
 <ul>

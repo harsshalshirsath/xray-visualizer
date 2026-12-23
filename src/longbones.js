@@ -164,7 +164,12 @@ export function placeByTaps(bones, keys, taps, gray, w, h) {
     return { placements, mirror, mmPerPx: mm, score, fit };
   };
   if (keys.length === 1) { const [a, b] = [run(1), run(-1)]; return a.score >= b.score ? a : b; }
-  // Which way round: compare the side the second bone lies on at the far ends.
-  const [k1, k2] = keys, [a, b] = taps[k1], c = taps[k2][1], onFilm = (b[0] - a[0]) * -(c[1] - b[1]) + (b[1] - a[1]) * (c[0] - b[0]), far = (k) => bones[k].rest[1], near = bones[k1].rest[0], atRest = (far(k1)[0] - near[0]) * (far(k2)[1] - far(k1)[1]) - (far(k1)[1] - near[1]) * (far(k2)[0] - far(k1)[0]);
-  return run(onFilm * atRest >= 0 ? 1 : -1);
+  return run(sideOf(bones, keys, taps));
+}
+
+// Which way round two neighbouring bones lie: 1 as in the model, -1 mirrored. It compares the
+// side the second bone lies on at the far ends. at: { key: [body end, far end] } in film pixels.
+export function sideOf(bones, keys, at) {
+  const [k1, k2] = keys, [a, b] = at[k1], c = at[k2][1], onFilm = (b[0] - a[0]) * -(c[1] - b[1]) + (b[1] - a[1]) * (c[0] - b[0]), far = (k) => bones[k].rest[1], near = bones[k1].rest[0], atRest = (far(k1)[0] - near[0]) * (far(k2)[1] - far(k1)[1]) - (far(k1)[1] - near[1]) * (far(k2)[0] - far(k1)[0]);
+  return onFilm * atRest >= 0 ? 1 : -1;
 }

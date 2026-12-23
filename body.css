@@ -1,0 +1,18 @@
+/* Whole body tab. Everything here is scoped to #body-map. */
+#body-map{grid-template-columns:280px minmax(0,1fr) 310px}
+#body-map .pane{overflow:hidden}
+#wb-3d{cursor:grab}
+.wb-pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.wb-pin{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;border:2px solid #0b0d10;background:var(--red);color:#210b04;font-size:12px;font-weight:700;line-height:20px;text-align:center;padding:0;cursor:pointer;pointer-events:auto}
+.wb-pin.scan{background:var(--blue);color:#06121d}.wb-pin.sel{outline:2px solid #fff}.wb-pin.far{opacity:.55}
+.wb-item{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 8px;cursor:pointer}
+.wb-item:hover{background:var(--raise)}.wb-item[aria-pressed=true]{background:var(--raise2)}.wb-item small{display:block;color:var(--soft)}
+.wb-num{width:22px;height:22px;border-radius:50%;background:var(--red);color:#210b04;font-size:12px;font-weight:700;line-height:22px;text-align:center}.wb-num.scan{background:var(--blue);color:#06121d}
+#wb-card{flex:none;background:var(--bg);border-top:1px solid var(--line);padding:12px 14px;max-height:40%;overflow:auto}
+#wb-card h2{font-size:16px;margin:0 0 2px;font-weight:650}#wb-card p{margin:0 0 4px;max-width:88ch}#wb-card .row{margin-top:10px}
+#body-map .stack{display:grid;gap:8px}#body-map .stack .btn{justify-content:center;white-space:normal;text-align:center}
+#body-map input[type=text],#body-map input[type=search],#body-map textarea{width:100%;background:var(--raise);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit;color:inherit}
+#body-map textarea{min-height:76px;resize:vertical}#body-map .lab{display:block;margin:12px 0 4px;color:var(--soft)}
+#body-map summary{cursor:pointer;padding:5px 0}#wb-found{margin-top:10px}
+@media (max-width:1180px){#body-map{grid-template-columns:240px minmax(0,1fr) 270px}}
+@media (max-width:900px){#body-map{display:block}#body-map .scan-side{border-bottom:1px solid var(--line)}#wb-card{max-height:none}}
