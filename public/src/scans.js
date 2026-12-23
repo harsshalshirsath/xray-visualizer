@@ -106,7 +106,7 @@ export class ScanView {
     root.innerHTML = `<aside class="scan-side" id="sc-list"></aside>
       <section class="pane"><div class="bar"><div class="seg" id="sc-show"><button type="button" data-v="both">Both</button><button type="button" data-v="parts">3D</button><button type="button" data-v="slices">Slices</button></div>
         <select class="adv" id="sc-turn" aria-label="Turn the 3D view"><option value="front">From the front</option><option value="back">From the back</option><option value="left">Patient’s left</option><option value="right">Patient’s right</option><option value="top">From above</option><option value="below">From below</option></select>
-        <div class="grow"></div><button type="button" class="btn quiet" id="sc-in" aria-pressed="false">See inside</button><button type="button" class="btn quiet" id="sc-names" aria-pressed="true">Names</button><button type="button" class="btn quiet" id="sc-whole">Whole view</button></div>
+        <div class="grow"></div><button type="button" class="btn quiet" id="sc-in" aria-pressed="false">See inside</button><button type="button" class="btn quiet" id="sc-names" aria-pressed="true">Names</button><button type="button" class="btn quiet" id="sc-whole">Reset view</button></div>
         <div class="msg" id="sc-msg" hidden></div>
         <div id="sc-stage"><div class="stage" id="sc-3d"></div><div class="stage" id="sc-r"><canvas id="sc-rgl"></canvas></div><div class="stage" id="sc-2d"><canvas id="sc-gl"></canvas></div></div>
         <div id="sc-card"></div></section>
@@ -234,6 +234,7 @@ export class ScanView {
     const run = this.run = {}; this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', false));
     try {
       const nii = files.find((f) => /\.(nii(\.gz)?|nrrd|mha|mgz|mgh)$/i.test(f.name)); if (nii) return await this.showOwn(nii, nii.name, null, run);
+      if (this.onPictures && files.every((f) => /\.(jpe?g|png|webp|pdf)$/i.test(f.name))) return this.onPictures(files[0]);
       if (files.every((f) => /\.(jpe?g|png|webp|gif|bmp|pdf|zip)$/i.test(f.name))) throw Error('These are pictures or archives, not a CT or MRI scan. Use the X-ray tab for an X-ray picture, and unzip a scan before opening it.');
       this.say(`Reading ${files.length} DICOM file${files.length > 1 ? 's' : ''}.`); const { convert } = await import('../vendor/dcm2niix/index.jpeg.js'); const r = await convert(files, { args: ['-z', 'n', '-b', 'y', '-ba', 'y'], timeoutMs: 240000 }); if (run !== this.run) return;
       const list = r.series.filter((s) => s.image).sort((a, b) => b.image.size - a.image.size); if (!list.length) throw Error('No image series was found in these files. Choose the whole folder of the scan.');

@@ -22,6 +22,8 @@ Then open http://localhost:8765. There is nothing to install or build.
 
 - *Basic:* open an X-ray and see the bones in 3D, each with its name. Trace the break and the 3D bone is cut along that line.
 - *Advanced:* move, tilt and gap the loose piece in millimetres and degrees, measure tilt on a side view, adjust any bone, isolate or spread bones, change brightness and contrast, see healing time by age, region, activity and other risks, and save the case.
+- *Settings* holds every view, picture and healing-time setting in one panel. *Reset view* goes back to the start.
+- Colour views of the film: inverted, red and yellow, even brightness.
 - Four real fracture X-rays are included: two wrists, a thumb and a shin.
 
 **CT and MRI tab**
@@ -35,7 +37,9 @@ Then open http://localhost:8765. There is nothing to install or build.
 | | Status |
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
-| Forearm, lower leg, thigh X-ray | You place each bone with two dots |
+| Forearm, lower leg, thigh X-ray | You tap both ends of each bone, then the outline snaps to the film. Tested on six films |
+| Two views in one picture | Can be split into front and side view |
+| Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
 | X-ray of the chest, skull, spine, foot, teeth | Not supported |
 | Finding the break for you | Not supported. You trace it |
 | Your own CT, MRI or cone beam CT | Opens in 2D and 3D, without part names |
