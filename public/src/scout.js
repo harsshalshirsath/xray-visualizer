@@ -3,13 +3,15 @@
 const Z = 320, G = 40, JOINTS = ['elbow', 'wrist', 'knee', 'ankle', 'hip', 'shoulder'];
 const REGION = ['arm', 'leg', 'hip', 'shoulder', 'chest', 'other'];
 const ALLOW = { arm: ['elbow', 'wrist'], leg: ['knee', 'ankle'], hip: ['hip'], shoulder: ['shoulder'], chest: ['shoulder'], other: [] };
+// A finer answer, only a hint: elbow and forearm are easily mixed up.
+const PARTS = ['hand', 'elbow', 'shoulder', 'foot', 'leg', 'hip', 'chest', 'neck', 'spine', 'skull'];
 
 let ready;
 async function model() {
   ready ??= (async () => {
     const ort = await import('../vendor/ort/ort.wasm.min.mjs'), base = new URL('../vendor/ort/', import.meta.url).href;
     ort.env.wasm.wasmPaths = base; ort.env.wasm.numThreads = 1;
-    let r; for (let i = 0; i < 3; i++) { try { r = await fetch(new URL('../models/scout.onnx', import.meta.url)); if (r.ok) break; } catch { r = null; } await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
+    let r; for (let i = 0; i < 3; i++) { try { r = await fetch(new URL('../models/scout-v2.onnx', import.meta.url)); if (r.ok) break; } catch { r = null; } await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
     if (!r?.ok) throw Error('The X-ray reader could not be loaded.');
     return { ort, s: await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'] }) };
   })().catch((e) => { ready = null; throw e; });
@@ -50,5 +52,5 @@ export async function scout(gray, w, h, th = 0.3) {
   });
   all.sort((a, b) => b.sure - a.sure); const long = Math.max(w, h);
   for (const a of all) if (kept.every((b) => a.joint !== b.joint || Math.hypot(a.x - b.x, a.y - b.y) > 0.1 * long)) kept.push(a);
-  return { region, sure: Math.max(...R), all: Object.fromEntries(REGION.map((k, i) => [k, R[i]])), view: V[0] >= V[1] ? 'front' : 'side', viewSure: Math.max(...V), joints: kept };
+  return { region, sure: Math.max(...R), all: Object.fromEntries(REGION.map((k, i) => [k, R[i]])), parts: Object.fromEntries(PARTS.map((k, i) => [k, out.part.data[i]])), view: V[0] >= V[1] ? 'front' : 'side', viewSure: Math.max(...V), joints: kept };
 }

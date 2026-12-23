@@ -127,7 +127,8 @@ function standing(part, film) {
 }
 // ---------- finding everything without questions ----------
 
-const PART_WORD = { hip: 'hip or pelvis', shoulder: 'shoulder or upper arm', chest: 'chest' };
+const PART_WORD = { hip: 'hip or pelvis', shoulder: 'shoulder or upper arm', chest: 'chest', other: 'skull or spine' }, FINE_WORD = { neck: 'neck', spine: 'back or spine', skull: 'skull or teeth' }, REGION_WORD = { ...PART_WORD, arm: 'arm or hand', leg: 'leg or foot' };
+const topOf = (o, keys = Object.keys(o)) => keys.sort((a, b) => o[b] - o[a])[0];
 const hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 async function autoProcess() {
   if (!S.gray) { $('#file').click(); return; } const O = S.opened ?? { views: [{ gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing }] }, token = S.token = {}, live = () => S.token === token;
@@ -135,9 +136,9 @@ async function autoProcess() {
   film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows. The first time takes longer, because the reader has to load.');
   const views = []; for (const [i, v] of O.views.entries()) {
     let part, hand = null, eye = null; try { part = await findPart(v.gray, v.width, v.height); } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
-    // The trained reader decides most; the small one still counts, and stands in if the other cannot load.
+    // The trained reader decides. The small one gives the way up, and stands in if the other cannot load.
     try { const { scout } = await import('./scout.js'); eye = await scout(v.gray, v.width, v.height); } catch (e) { console.error(e); }
-    if (eye) { const all = Object.fromEntries(Object.entries(part.all).map(([q, p]) => [q, 0.7 * (eye.all[q] ?? 0) + 0.3 * p])), top = Object.keys(all).sort((a, b) => all[b] - all[a])[0]; part = { ...part, all, part: top, sure: all[top] }; }
+    if (eye) part = { ...part, all: eye.all, part: eye.region, sure: eye.sure, fine: eye.parts };
     if (part.part === 'arm' || part.sure < 0.85) try { const { findHand } = await import('./landmarks.js'); hand = await findHand(v.gray, v.width, v.height, prog(i * 0.2, i * 0.2 + 0.2)); } catch (e) { console.error(e); }
     if (!live()) return; if (hand?.votes < 8) hand = null; views.push({ v, part, hand, eye });
   }
@@ -152,7 +153,7 @@ async function autoProcess() {
   // Breaks are looked for in the background while the bones are placed. The finder was not trained on the chest, skull or spine.
   const seek = ['arm', 'leg', 'hip', 'shoulder'].includes(best) ? Promise.all(views.map((q) => findBreaks(q.v))).catch((e) => { console.error(e); return null; }) : null;
   const finds = async () => { if (!seek) return; show('Looking for breaks.'); const q = await seek; if (!live()) return; S.finds = q?.[0] ?? null; S.sideFinds = q?.[1] ?? null; S.sought = q ? 'yes' : 'failed'; guide(null); sync(); second(); };
-  if (PART_WORD[best]) { await finds(); return live() && noMatch(best, votes[best]); }
+  S.partSure = votes[best]; if (PART_WORD[best]) { await finds(); return live() && noMatch(best, votes, f.part.fine); }
   // Direction of the limb, from the hand if there is one, else from the way up the film is.
   const L = f.hand?.landmarks, near = { spread: 0.6, angle: [Math.PI / 2, Math.PI, -Math.PI / 2, 0][f.part.turn] };
   if (L) {
@@ -177,14 +178,15 @@ async function autoProcess() {
   if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick];
   // Bones are shown only on good evidence: the hand, both joints, or one joint with a close fit. Lower fits were mostly wrong on the test films.
   S.read = { votes, joints: J, hand: !!L, close: !!near.close, scores: res.map((q) => q?.score), score: r?.score, lead: r?.lead, fit: r?.fit }; const good = r && ((L && r.score >= 1.2) || (top && end) || (near.close && r.score >= 1.5));
-  if (!good) { await finds(); if (live()) noFit(arm ? (L ? 'a forearm' : top ? 'an elbow' : 'a wrist or hand') : top ? 'a knee' : end ? 'an ankle or foot' : 'a leg', kinds[0]); return; }
+  if (!good) { await finds(); if (live()) { const fine = f.part.fine ?? {}, elbow = top || (!end && fine.elbow > fine.hand), foot = end || (!top && fine.foot > fine.leg);
+    noFit(arm ? (L ? 'a forearm' : elbow ? 'an elbow' : end ? 'a wrist or hand' : 'an arm or hand') : top ? 'a knee' : foot ? 'an ankle or foot' : 'a leg', kinds[0]); } return; }
   S.part = kinds[pick]; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
   // Below this the outlines were off the bones on the test films, so no break is read from them.
   const weak = !!L && arm && (r.fit?.radius?.shaft ?? 1) < 1; await finds(); if (!live()) return; const cut = weak ? [] : await cutFinds(r.possible); if (live()) report(cut, !!L || !!(top && end), weak);
 }
 // The part is known, but the bones do not lie on the film. Wrong bones would mislead, so none are shown.
 function noFit(what, part) {
-  const O = S.opened; S.part = part; sync(); say(`This may be <b>${what}</b> film, but the app is not sure. The bones did not fit it well enough, so no 3D is shown. ${findText()}`, [[part === 'hand' ? 'Place by hand' : 'Tap the bone ends', () => part === 'hand' ? manual(part) : askEnds(part)], ['It is another part', () => askPart(O?.img, O?.file)]], true);
+  const O = S.opened; S.part = part; sync(); say(`This ${S.partSure >= 0.6 ? 'is' : 'may be'} <b>${what}</b> film. The 3D bones could not be matched to it closely enough, so none are shown. ${findText()}`, [[part === 'hand' ? 'Place by hand' : 'Tap the bone ends', () => part === 'hand' ? manual(part) : askEnds(part)], ['It is another part', () => askPart(O?.img, O?.file)]], true);
   guide('<b>No matched 3D for this film.</b> Showing bones that do not fit would be misleading.', []); ui();
 }
 let seeker = null, sid = 0;
@@ -232,9 +234,10 @@ function correct() {
   const O = S.opened; say('What should be changed?', [...SIDES(), ...(S.part === 'hand' ? [] : [['Bones are off, tap their ends', () => askEnds(S.part)]]), ['Wrong body part', () => askPart(O?.img, O?.file)], ...(O?.views[1] ? [['Swap the two views', () => { S.token = {}; const a = S.side, b = { gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing, sameScale: a.sameScale }, o = S.opened, part = S.part; reset(a); S.side = b; S.opened = o; ui(); part === 'hand' ? startPart(part) : askEnds(part); }]] : []), ...(O?.cut ? [['It is one film', () => { S.token = {}; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; ui(); autoProcess(); }]] : []), ['Close', () => say(null)]]);
 }
 // Parts that one X-ray cannot be matched to in 3D: say so, and open named anatomy instead.
-function noMatch(part, sure) {
+function noMatch(part, votes, fine) {
+  const sure = votes[part], next = topOf(votes, Object.keys(votes).filter((k) => k !== part)), word = (k) => k === 'other' && fine ? FINE_WORD[topOf(fine, ['neck', 'spine', 'skull'])] : REGION_WORD[k];
   const to = part === 'chest' ? [['Open a named chest in 3D', async () => { await setTab('scan'); scan.open('chest'); }]] : [['Open the named skeleton in 3D', () => { setMode('advanced'); setTab('body'); }]];
-  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${PART_WORD[part]}</b> film. The app cannot match that part to 3D bones from an X-ray yet. It works for the hand, wrist, forearm, lower leg and thigh. ${findText()}`, [...to.map(([a, b]) => [a, b, true]), ['It is another part', () => askPart(S.opened?.img, S.opened?.file)]], true); guide(`<b>No matched 3D for this part yet.</b> You can look at standard anatomy instead.`, to);
+  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${word(part)}</b> film${sure < 0.6 && next ? `, or a ${word(next)} film` : ''}. The app cannot match that part to 3D bones from an X-ray yet. It works for the hand, wrist, forearm, lower leg and thigh. ${findText()}`, [...to.map(([a, b]) => [a, b, true]), ['It is another part', () => askPart(S.opened?.img, S.opened?.file)]], true); guide(`<b>No matched 3D for this part yet.</b> You can look at standard anatomy instead.`, to);
 }
 
 // ---------- the Process buttons ----------
