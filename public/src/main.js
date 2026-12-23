@@ -5,6 +5,7 @@ import { Viewer } from './viewer.js';
 import { FilmView, distalDir, localLine, dorsalTilt, shaftStep } from './film.js';
 import { boneInfo, GROUPS, describeBreak, healing, rangeText, SOURCES } from './info.js';
 import { openFile, openUrl, findSplit, crop } from './images.js';
+import { sideOf } from './longbones.js';
 import { ABOUT } from './about.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -22,7 +23,7 @@ const metaFor = (part = S.part) => part === 'forearm' ? { ...B.meta, ...wholeFor
 const viewer = new Viewer($('#three'), { onPick: (k) => select(k), onHover: (k) => { if (viewer.hover !== k) { viewer.hover = k; if (viewer.names !== 'all') viewer.dirty = true; } } });
 const film = new FilmView($('#film'), {
   pick: (k) => select(k), hover() {}, trace: addBreak, ends: onTap, window: () => { if (viewer.filmTex) { viewer.filmTex.needsUpdate = true; viewer.dirty = true; } },
-  edit: onEdit, editEnd: () => { if (!S.pendingEdit) return; S.pendingEdit = null; rebuild(S.editKeys); ui(); }, measure: onMeasure
+  edit: onEdit, editEnd: () => { if (!S.pendingEdit) return; S.pendingEdit = null; if (S.byHand && turnRound()) rebuild(); else rebuild(S.editKeys); ui(); }, measure: onMeasure
 });
 
 // ---------- depth: how far each bone sits in front of or behind the wrist ----------
@@ -68,7 +69,7 @@ $('#samples').innerHTML = SAMPLES.map((s, i) => `<button type="button" data-i="$
 $('#samples').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openSample(+b.dataset.i); });
 
 function reset(img) {
-  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null });
+  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null, byHand: false });
   viewer.clear(); viewer.open = 0; film.side = false; film.focus = null; film.level = 0; film.width = 1; film.invert = film.even = film.shaft = false; film.tint = null; $('#look').value = ''; film.setMode('view'); film.setImage(img.gray, img.width, img.height); sync();
 }
 
@@ -129,11 +130,21 @@ async function placeLong(part, taps) {
   const token = S.token, keys = PARTS[part][1], m = metaFor(); film.setMode('view'); say(`Looking for the ${keys.join(' and ')} on the film.`, [], false, 0);
   const r = await work({ job: taps ? 'taps' : 'long', taps, bones: Object.fromEntries(keys.map((k) => [k, slim(m[k])])), keys, gray: S.gray, w: S.film.width, h: S.film.height, spacing: S.spacing }, (p) => S.token === token && progress(p)).catch((e) => { console.error(e); return null; });
   if (S.token !== token) return; if (!r) return manual(part);
-  Object.assign(S, { placements: r.placements, mirror: r.mirror, fractures: [], active: 0, selected: null }); S.film.mmPerPx = S.spacing ?? r.mmPerPx; if (viewer.plane) { viewer.scene.remove(viewer.plane); viewer.plane = null; }
+  Object.assign(S, { placements: r.placements, mirror: r.mirror, fractures: [], active: 0, selected: null, byHand: false }); legSide(); S.film.mmPerPx = S.spacing ?? r.mmPerPx; if (viewer.plane) { viewer.scene.remove(viewer.plane); viewer.plane = null; }
   film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
   const sure = !!taps, tap = ['Tap the ends again', () => askEnds(part)];
-  say(sure ? 'The bones are placed. Check that the outlines follow the film from end to end. If they do not, tap the ends again.' : 'This is a best guess and is often wrong on a displaced break. Check that both outlines follow the film and are the right way up. If they are off, tap the two ends.', [...(part === 'forearm' ? [['Right hand', () => hand('R')], ['Left hand', () => hand('L')]] : []), tap, ['Place by hand', () => manual(part)], ['Mark the break', () => { say(null); startTrace(); }, true]], !sure);
+  const read = limb() ? ` It reads as a <b>${S.hand === 'L' ? 'left' : 'right'} leg</b> filmed from the front. Check this against the marker.` : '';
+  say((sure ? 'The bones are placed. Check that the outlines follow the film from end to end. If they do not, tap the ends again.' : 'This is a best guess and is often wrong on a displaced break. Check that both outlines follow the film and are the right way up. If they are off, tap the two ends.') + read, [...SIDES(), tap, ['Place by hand', () => manual(part)], ['Mark the break', () => { say(null); startTrace(); }, true]], !sure);
 }
+
+// Bones placed by hand: read from where the two bones lie whether they must be mirrored.
+function turnRound() {
+  const keys = PARTS[S.part][1]; if (keys?.length !== 2) return false; const m = sideOf(metaFor(), keys, Object.fromEntries(keys.map((k) => [k, [S.placements[k].P, S.placements[k].D]])));
+  const turned = m !== S.mirror; S.mirror = m; legSide(); return turned;
+}
+// A leg is filmed from the front, so a mirrored bone means a left leg.
+function legSide() { if (S.part === 'leg' || S.part === 'thigh') S.hand = S.mirror < 0 ? 'L' : 'R'; }
+const SIDES = () => S.part === 'hand' || S.part === 'forearm' ? [['Right hand', () => hand('R')], ['Left hand', () => hand('L')]] : [['Right leg', () => hand('R')], ['Left leg', () => hand('L')]];
 
 function manual(part) {
   S.part = part; const m = metaFor(), W = S.film.width, H = S.film.height; S.mirror = 1; S.placements = {};
@@ -145,8 +156,9 @@ function manual(part) {
     const keys = PARTS[part][1], len = Math.max(...keys.map((q) => m[q].d[1] - m[q].p[1])); S.film.mmPerPx = S.spacing ?? len / (0.86 * H);
     keys.forEach((q, i) => { const L = (m[q].d[1] - m[q].p[1]) / S.film.mmPerPx, x = W / 2 + (i - (keys.length - 1) / 2) * 30 / S.film.mmPerPx; S.placements[q] = { P: [x, H / 2 - L / 2], D: [x + (m[q].d[0] - m[q].p[0]) / S.film.mmPerPx, H / 2 + L / 2], w: 1 }; });
   }
+  S.byHand = part !== 'hand'; if (S.byHand) turnRound(); legSide();
   setMode('advanced'); sync(); rebuild(); setView('film'); select(part === 'hand' ? 'mc3' : PARTS[part][1][0]); film.setMode('adjust'); ui();
-  say(part === 'hand' ? 'The hand was not found automatically. Pick a bone, then drag its blue dots onto the two ends of that bone on the film. The yellow dot sets the width.' : 'Drag the blue dots onto the two ends of each bone on the film. The yellow dot sets the width. A bone may run past the edge of the film.', [['Done, mark the break', () => { say(null); startTrace(); }]]);
+  say(part === 'hand' ? 'The hand was not found automatically. Pick a bone, then drag its blue dots onto the two ends of that bone on the film. The yellow dot sets the width.' : 'Drag the blue dots onto the two ends of each bone on the film. The yellow dot sets the width. A bone may run past the edge of the film.', [...(part === 'thigh' ? SIDES() : []), ['Done, mark the break', () => { say(null); startTrace(); }]]);
 }
 
 function afterPlace(good) {
@@ -154,7 +166,7 @@ function afterPlace(good) {
   say(good ? 'All 29 bones are placed. Check the outlines, choose which hand it is, then draw along the break.' : 'The bones are placed, but some outlines do not sit well on this film. Check them, and drag any that are off with “Adjust a bone” in Advanced.',
     [['Right hand', () => hand('R')], ['Left hand', () => hand('L')], ['Mark the break', () => { say(null); startTrace(); }, true]], !good);
 }
-function hand(h) { S.hand = h; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
+function hand(h) { S.hand = h; if (S.part === 'thigh') S.mirror = h === 'L' ? -1 : 1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
 
 let worker, wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
 function work(msg, onProgress) {
@@ -364,6 +376,8 @@ const dash = new Dashboard($('#dash'), () => {
   const has = !!S.placements, fr = S.fractures[S.active], p = S.person, inScan = document.body.dataset.tab === 'scan';
   const toggle = (id, get) => ({ get, set: () => $(id).click() }), personal = (k) => ({ get: () => p[k], set: (v) => { p[k] = v; ui(); } });
   const mode = { name: 'Detail', rows: [{ kind: 'buttons', options: [['basic', 'Basic'], ['advanced', 'Advanced']], get: () => document.body.dataset.mode, run: setMode }] };
+  if (document.body.dataset.tab === 'sheet') return [{ ...mode, note: 'Brightness, contrast and invert for printed slices are next to the slice.' }];
+  if (document.body.dataset.tab === 'body') return [mode, { name: 'Whole body view', note: 'Direction, organs, names and Whole body, which resets the view, are above the skeleton.', rows: [] }];
   if (inScan) return [mode, { name: 'CT and MRI view', note: 'Slice brightness, measuring, cutting into the scan and the list of parts are in the panel on the right in Advanced.', rows: [
     { kind: 'select', name: 'Look from', options: [...scan.$('#sc-turn').options].map((o) => [o.value, o.textContent]), get: () => scan.$('#sc-turn').value, set: (v) => { const t = scan.$('#sc-turn'); t.value = v; t.onchange({ target: t }); } },
     { kind: 'select', name: 'Show', options: [['both', 'Both'], ['parts', '3D'], ['slices', 'Slices']], get: () => scan.show, set: (v) => { scan.show = v; scan.layout(); } },
@@ -382,7 +396,7 @@ const dash = new Dashboard($('#dash'), () => {
       { kind: 'select', name: 'Colours', options: LOOKS, get: () => $('#look').value, set: setLook },
       { kind: 'range', name: 'Brightness', min: -0.5, max: 0.5, step: 0.01, get: () => film.level, set: (v) => { film.level = v; film.window(); } }, { kind: 'range', name: 'Contrast', min: 0.4, max: 3, step: 0.05, get: () => film.width, set: (v) => { film.width = v; film.window(); } },
       { kind: 'check', name: 'Bone outlines', ...toggle('#outlines', () => film.outlines) },
-      ...(S.part === 'hand' || S.part === 'forearm' ? [{ kind: 'select', name: 'Which hand', off: !has, options: [['R', 'Right'], ['L', 'Left']], get: () => S.hand, set: (v) => { S.hand = v; rebuild(); setView('film'); ui(); } }] : []),
+      { kind: 'select', name: limb() ? 'Which leg' : 'Which hand', off: !has, options: [['R', 'Right'], ['L', 'Left']], get: () => S.hand, set: hand },
       { kind: 'buttons', options: [['r', 'Reset picture']], run: () => { film.level = 0; film.width = 1; setLook(''); ui(); } }] },
     { name: 'Person, for healing time', rows: [
       { kind: 'number', name: 'Age', min: 0, max: 110, hint: 'Years', ...personal('age') },
@@ -413,7 +427,7 @@ P.addEventListener('click', async (e) => {
   if (a === 'isolate') { viewer.isolate = !viewer.isolate; viewer.apply(); if (viewer.isolate) viewer.look([0, 0, 1], [0, 1, 0], [S.selected]); else setView('film'); panel(); } if (a === 'showall') { viewer.hidden.clear(); viewer.isolate = false; viewer.explode = 0; viewer.apply(); setView('film'); panel(); } if (a === 'zoom') viewer.look([0, 0, 1], [0, 1, 0], [S.selected], 1.3);
   if (a === 'trace') startTrace(); if (a === 'delete' || a === 'redraw') { S.fractures.splice(S.active, 1); S.active = 0; rebuild(); ui(); if (a === 'redraw') startTrace(); }
   if (a === 'measure') { film.shaft = !wristBreak(fr); showFilm('side'); film.measure = S.measure = []; film.setMode('measure'); say(film.shaft ? 'Tap four points: two along the middle of the piece nearer the body, going towards the break, then two along the middle of the far piece, going away from the break.' : 'Tap four points: two along the middle of the shaft (the second nearer the wrist), then the palm-side rim and the back-of-hand rim of the joint surface.', [['Done', () => { say(null); showFilm('front'); }]]); }
-  if (a === 'flip') { S.mirror *= -1; rebuild(); setView(S.view); ui(); }
+  if (a === 'flip') { S.mirror *= -1; S.byHand = false; legSide(); rebuild(); setView(S.view); ui(); }
   if (a === 'snap' && S.selected && S.part !== 'hand') { const q = S.placements[S.selected], r = await work({ job: 'settle', bone: slim(metaFor()[S.selected]), placement: { P: q.P, D: q.D, w: 1 }, mirror: S.mirror, mm: S.film.mmPerPx, cutAt: null, gray: S.gray, w: S.film.width, h: S.film.height }).catch(() => null); if (r) { S.placements[S.selected] = r.placement; rebuild([S.selected]); } ui(); return; }
   if (a === 'snap' && S.selected) { b.disabled = true; const r = await work({ job: 'snap', bones: strip(B.meta), template: B.template, state: { placements: S.placements, mirror: S.mirror, mmPerPx: S.film.mmPerPx }, keys: [S.selected], gray: S.gray, w: S.film.width, h: S.film.height }).catch(() => null); if (r) { S.placements[S.selected] = r.placements[S.selected]; rebuild([S.selected]); } ui(); }
   if (a === 'png') { viewer.render(); save(viewer.renderer.domElement.toDataURL('image/png'), 'bones-3d.png'); } if (a === 'json') save(URL.createObjectURL(new Blob([JSON.stringify(caseFile(), null, 1)], { type: 'application/json' })), 'case.json');
