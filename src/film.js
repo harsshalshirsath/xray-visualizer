@@ -163,10 +163,11 @@ export class FilmView {
       if (this.mode === 'move') { const g = this.looseHandle(); if (g) dot(g, '#ff8a5c'); }
       if (this.hover) { const pl = m.placements[this.hover]; text(boneInfo(this.hover).name, [Math.max(pl.P[0], pl.D[0]) + 16 * u, (pl.P[1] + pl.D[1]) / 2], '#fff'); }
     }
+    for (const [i, p] of (this.side ? [] : m?.panels ?? []).entries()) { const [a, b, c, d] = p.at; x.strokeStyle = 'rgba(124,192,255,.8)'; x.lineWidth = 1.5 * u; x.strokeRect(a, b, c - a, d - b); text(`${i + 1}`, [a + 5 * u, b + 12 * u], '#7cc0ff'); }
     // Where the trained reader sees a break. A dashed box is a weaker sign than a solid one.
     for (const q of (this.outlines && this.mode === 'view' && (this.side ? m?.sideFinds : m?.finds)) || []) {
       const likely = q.sure >= 0.3, col = likely ? '#ffb347' : '#ffe08a'; x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 4 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); if (!likely) x.setLineDash([6 * u, 4 * u]); x.strokeStyle = col; x.lineWidth = 2 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); x.setLineDash([]);
-      text(likely ? 'Likely break' : 'Possible break', [q.x0 + 5 * u, q.y0 - 12 * u > 0 ? q.y0 - 12 * u : q.y1 + 12 * u], col);
+      if (!m.panels) text(likely ? 'Likely break' : 'Possible break', [q.x0 + 5 * u, q.y0 - 12 * u > 0 ? q.y0 - 12 * u : q.y1 + 12 * u], col);
     }
     for (const p of this.taps) { x.beginPath(); x.arc(p[0], p[1], 6 * u, 0, 7); x.fillStyle = '#7cc0ff'; x.fill(); }
     if (this.stroke?.length) { path(this.stroke, false); x.strokeStyle = '#ff5a3c'; x.lineWidth = 2.4 * u; x.lineCap = 'round'; x.stroke(); this.stroke.length === 1 && (x.beginPath(), x.arc(...this.stroke[0], 5 * u, 0, 7), x.fillStyle = '#ff5a3c', x.fill()); }

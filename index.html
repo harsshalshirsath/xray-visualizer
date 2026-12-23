@@ -13,9 +13,13 @@
 <script>
 // Lets the CT part finder use several cores (see sw.js). Needs one reload on the first visit, done only before anything is opened.
 if ('serviceWorker' in navigator && isSecureContext && !crossOriginIsolated) {
-  let busy = false; for (const t of ['pointerdown', 'keydown', 'drop']) addEventListener(t, () => { busy = true; }, { once: true, capture: true });
+  let busy = false; for (const t of ['pointerdown', 'keydown', 'drop', 'change']) addEventListener(t, () => { busy = true; }, { once: true, capture: true });
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { let done; try { done = sessionStorage.getItem('cores'); sessionStorage.setItem('cores', '1'); } catch { done = 1; } if (!done && !busy && performance.now() < 4000) location.reload(); }).catch(() => {});
 }
+</script>
+<script>
+// A file picked before the app has finished loading is kept, and opened as soon as it is ready.
+addEventListener('change', (e) => { if (e.target.id === 'file' && !window.xv && e.target.files.length) { window.early = [...e.target.files]; const m = document.getElementById('film-msg'); m.hidden = false; m.innerHTML = '<p>Your X-ray is waiting. The app is still loading.</p>'; } }, true);
 </script>
 </head>
 <body data-mode="basic" data-tab="xray">

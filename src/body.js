@@ -140,7 +140,7 @@ export class BodyMap {
       const straight = (l, mirror) => onBone(l, mirror).map(([x, y]) => { const [shift, wide] = bendAt(pl.bend, y); return [(x - shift) / wide, y]; });
       const cut = (f, mirror) => { const a = straight(f.line, mirror), b = f.far ? straight(f.far, mirror) : null; return b && f.farInFront ? { line: b, far: a, face } : { line: a, far: b, face }; };
       const d = describeBreak(bone, meta[bone], line(fs[0], c.mirror), fs.length, fs[0]), i = boneInfo(bone);
-      made.push(this.place({ type: 'Fracture', title: `${i.name}, ${d.place}`, detail: `${cap(d.pattern)} fracture, ${d.displaced ? 'displaced' : 'not displaced'}${d.named ? `. ${d.named}` : ''}`, bone, side: c.hand === 'L' ? 'L' : 'R', arm, linesFor: (m) => fs.map((f) => cut(f, m)), mirror: c.mirror, facts: { code: d.code, d }, film, note: same.find((j) => j.bone === bone)?.note ?? '' }));
+      made.push(this.place({ type: 'Fracture', title: `${i.name}, ${d.place}`, detail: `${cap(d.words)}${d.named ? `. ${d.named}` : ''}`, bone, side: c.hand === 'L' ? 'L' : 'R', arm, linesFor: (m) => fs.map((f) => cut(f, m)), mirror: c.mirror, facts: { code: d.code, d }, film, note: same.find((j) => j.bone === bone)?.note ?? '' }));
     }
     this.list.push(...made); return made.length;
   }
