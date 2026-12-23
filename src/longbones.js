@@ -45,7 +45,7 @@ export function frame(bone, p, mirror, mm) {
 const at = (f, x, y) => [f.ax * x + f.bx * y + f.tx, f.ay * x + f.by * y + f.ty];
 
 // Follows both edges of the shaft. Returns score, per-station offset and width, and the step.
-export function track(e, bone, f, { fine = false, jump = 0, cutAt = null, reach = 9, ends = 0.5, avoid = null } = {}) {
+export function track(e, bone, f, { fine = false, jump = 0, cutAt = null, reach = 9, ends = 0.5, avoid = null, open = false } = {}) {
   const S = shape(bone), dc = fine ? 0.6 : 1.5, R = cutAt !== null || jump ? Math.max(reach, 15) : reach, nc = Math.floor(R / dc) * 2 + 1, c0 = (nc - 1) / 2, F = fine ? [0.6, 0.68, 0.76, 0.84, 0.92, 1, 1.08, 1.16, 1.25, 1.35, 1.46, 1.58] : [0.7, 0.85, 1, 1.18, 1.38], nf = F.length, N = nc * nf;
   const st = fine ? S.st : S.st.filter((_, i) => i % 2 === 0), gap = fine ? 6 : 12, lx = Math.hypot(f.ax, f.ay) || 1, nx = f.ax / lx, ny = f.ay / lx, maxC = Math.max(1, Math.round((fine ? 1.3 : 1.6) / dc)), two = jump > 0 || cutAt !== null;
   const val = st.map(([y, a, b]) => {
@@ -71,14 +71,19 @@ export function track(e, bone, f, { fine = false, jump = 0, cutAt = null, reach 
   let b = -1e9, q = 0; for (let i = 0; i < N * layers; i++) if ((cutAt === null || i >= N) && cur[i] > b) { b = cur[i]; q = i; }
   const pathC = [], pathW = []; let step = null;
   for (let s = st.length - 1; s >= 0; s--) { const i = q % N; pathC[s] = (Math.floor(i / nf) - c0) * dc; pathW[s] = F[i % nf]; if (s) { const p = back[s - 1][q]; if (q >= N && p < N) step = s; q = p; } }
-  const shaft = b / st.length / 2, endS = [0, 1].map((end) => {
+  // On a close-up only the part of the bone that is on the film is judged.
+  // Running off the end of the film is fine, running off its side is not.
+  const on = (y) => [0, -14, 14, -28, 28].some((x) => { const p = at(f, x, y); return p[0] >= 1 && p[1] >= 1 && p[0] < e.w - 2 && p[1] < e.h - 2; }), inside = open ? st.filter(([y]) => on(y)).length : st.length;
+  if (open && inside < 3) return { score: -9, shaft: -9, ends: [-1, -1], y: st.map((s) => s[0]), c: pathC, w: pathW, step: null };
+  const shaft = (b + 0.1 * (st.length - inside)) / inside / 2, endS = [0, 1].map((end) => {
     let best = -1; const c = end ? pathC.at(-1) : pathC[0], w = end ? pathW.at(-1) : pathW[0];
     for (const dy of fine ? [0] : [-3, 0, 3]) { let t = 0, n = 0; for (const [x, y, ux, uy, l, k] of S.caps) { if (k !== end) continue; const p = at(f, x * w + c, y + dy), r = sample(e, p[0], p[1], (f.ax * ux + f.bx * uy) / lx, (f.ay * ux + f.by * uy) / lx); n += l; if (r > 0 && e.g) { // the edge of the exposed area is not a bone end
         const o = at(f, x * w + c + 7 * ux, y + dy + 7 * uy), ix = Math.round(o[0]), iy = Math.round(o[1]); if (ix < 0 || iy < 0 || ix >= e.w || iy >= e.h || e.g[iy * e.w + ix] < 0.04) continue; }
       t += l * (r ?? 0); } best = Math.max(best, Math.min(1, t / (n || 1))); }
     return best;
   });
-  return { score: shaft + ends * (endS[0] + endS[1]) / 2, shaft, ends: endS, y: st.map((s) => s[0]), c: pathC, w: pathW, step };
+  const seen = open ? [S.lo, S.hi].flatMap((y, i) => on(y) ? [endS[i]] : []) : endS;
+  return { score: shaft + ends * (seen.length ? seen.reduce((a, v) => a + v, 0) / seen.length : 0), shaft, ends: endS, y: st.map((s) => s[0]), c: pathC, w: pathW, step };
 }
 
 const within = (poly, [x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
@@ -111,26 +116,31 @@ export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, e
   const total = Math.max(...keys.map((k) => bones[k].bounds[1][1] - bones[k].bounds[0][1])), diag = Math.hypot(w, h);
   const segs = Object.fromEntries(keys.map((k) => { const o = bones[k].outline, out = []; for (let i = 1; i < o.length; i += 2) { const a = o[i - 1], b = o[i], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ey / l, -ex / l]); } return [k, out]; }));
   const cache = new Map(), edges = (k, mm) => { const id = `${mm}_${Math.round(Math.log(k) / 0.15)}`; if (!cache.has(id)) cache.set(id, edgeMap(gray, w, h, k, mm)); return cache.get(id); };
-  const rough = (e, X, mirror) => { let s = 0, n = 0; for (const b of keys) { const f = pose(bones[b], rel[b], X, mirror), k = X[3]; for (const [x, y, nx, ny] of segs[b]) { const p = at(f, x, y), r = sample(e, p[0], p[1], (f.ax * nx + f.bx * ny) / k, (f.ay * nx + f.by * ny) / k); n++; if (r !== null) s += r; } } return s / n; };
+  const rough = (e, X, mirror) => { let s = 0, n = 0, all = 0; for (const b of keys) { const f = pose(bones[b], rel[b], X, mirror), k = X[3]; for (const [x, y, nx, ny] of segs[b]) { const p = at(f, x, y), r = sample(e, p[0], p[1], (f.ax * nx + f.bx * ny) / k, (f.ay * nx + f.by * ny) / k); all++; if (r !== null || !near?.close) n++; if (r !== null) s += r; } } return n < all * 0.15 ? -1 : s / n; };
   // Two bones may cross on the film, but not at the far end, where they lie side by side.
   const apart = (X) => { if (keys.length < 2 || !X[4] && !X[5]) return 0; const [a, b] = keys.map((k) => rel[k]), h = (bones[keys[0]].bounds[1][1] - bones[keys[0]].bounds[0][1]) / 2, g = (x, t) => x - Math.sin(t) * h, was = g(a.x, a.a) - g(b.x, b.a), is = g(a.x + X[4], a.a + X[5]) - g(b.x, b.a); return 0.004 * Math.abs(X[4]) + 0.3 * Math.abs(X[5]) + 0.05 * Math.max(0, Math.abs(was) * 0.75 - is * Math.sign(was)); };
   const judge = (e, X, mirror, opt) => keys.reduce((s, b) => s + track(e, bones[b], pose(bones[b], rel[b], X, mirror), opt).score, 0) / keys.length - apart(X);
   // The same, but the main bone may not use the edges of the bone already placed next to it.
   const strict = (e, X, mirror, opt) => { let s = 0, avoid = null; for (const b of keys) { const f = pose(bones[b], rel[b], X, mirror); s += track(e, bones[b], f, { ...opt, avoid }).score; avoid = bones[b].outline.map(([x, y]) => at(f, x, y)); } return s / keys.length - apart(X); }, fine = near && keys.length === 2 ? strict : judge;
+  // Where the middle of the bone may lie. On a close-up that can be off the film, so it is counted from the joint.
+  const area = (t, k, W, H, f) => {
+    if (!near?.close) return [W * 0.05, H * (near ? 0 : 0.2), W * 0.95, H * (near ? 1 : 0.8)];
+    const g = near.far ? -1 : 1, a = near.far ?? near.body, r = ((near.far ? near.reach : near.bodyReach) + 14) * k * f, c = [0, 1].map((i) => (a[i] + g * [Math.cos(t), Math.sin(t)][i] * half * k) * f); return turnOff(t, near.angle) > near.spread ? [1, 1, 0, 0] : [c[0] - r, c[1] - r, c[0] + r, c[1] + r];
+  };
   let pool = [];
   if (ends) { // the person tapped the two ends of the limb
     const [a, b] = ends, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (const mirror of [1, -1]) for (const f of [0.95, 1, 1.05]) pool.push({ s: 1, mirror, X: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ang, L / total * f] });
   } else {
-    const scales = spacing ? [1 / spacing] : near?.scale ? [0.62, 0.7, 0.78, 0.87, 0.96, 1.06, 1.17, 1.3, 1.45].map((v) => near.scale * v) : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
+    const scales = spacing ? [1 / spacing] : near?.close ? Array.from({ length: 15 }, (_, i) => 0.6 * diag / total * 1.13 ** i) : near?.scale ? [0.62, 0.7, 0.78, 0.87, 0.96, 1.06, 1.17, 1.3, 1.45].map((v) => near.scale * v) : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
     scales.forEach((k, si) => {
       const px = total / 125, W = Math.max(24, Math.round(w / k / px)), H = Math.max(24, Math.round(h / k / px)), g = resize(gray, w, h, W, H), e = edgeMap(g, W, H, 1 / px, 1.5 * px), f = W / w, found = [];
-      for (let t = 0; t < 60; t++) for (const mirror of [1, -1]) for (let cy = H * (near ? 0 : 0.2); cy <= H * (near ? 1 : 0.8); cy += 3) for (let cx = W * 0.05; cx <= W * 0.95; cx += 3) { if (!fits([cx / f, cy / f, t * 6 * rad, k], mirror)) continue; const s = rough(e, [cx, cy, t * 6 * rad, k * f], mirror); if (s > 0.15) found.push({ s, X: [cx / f, cy / f, t * 6 * rad, k], mirror }); }
+      for (let t = 0; t < 60; t++) for (const mirror of [1, -1]) for (let [x0, y0, x1, y1] = area(t * 6 * rad, k, W, H, f), cy = y0; cy <= y1; cy += 3) for (let cx = x0; cx <= x1; cx += 3) { if (!fits([cx / f, cy / f, t * 6 * rad, k], mirror)) continue; const s = rough(e, [cx, cy, t * 6 * rad, k * f], mirror); if (s > 0.15) found.push({ s, X: [cx / f, cy / f, t * 6 * rad, k], mirror }); }
       found.sort((a, b) => b.s - a.s); pool.push(...thin(found, 9)); onProgress?.((si + 1) / scales.length * 0.4);
     });
   }
   if (!pool.length) return null;
-  const opt = { jump: 1.8 };
+  const opt = { jump: 1.8, open: !!near?.close };
   // Shafts look alike all the way along, so slide and stretch each start before ranking.
   pool.forEach((p, i) => {
     const e = edges(p.X[3], 1.6), k = p.X[3]; let b = { s: judge(e, p.X, p.mirror, opt), X: p.X };
