@@ -28,6 +28,23 @@ export function findSplit(gray, w, h) {
   for (let x = Math.floor(w * 0.34); x < w * 0.66; x++) { if (flat[x] < 0.9) continue; const a = x; while (x < w * 0.66 && flat[x] >= 0.9) x++; const n = x - a, v = n * (1.1 - 5 * Math.abs((a + n / 2) / w - 0.5)); if (n >= Math.max(4, w * 0.012) && (!best || v > best.v)) best = { a, n, v }; }
   if (!best) return null; const cut = Math.round(best.a + best.n / 2); return busy(0, best.a) > 0.09 && busy(best.a + best.n, w) > 0.09 ? cut : null;
 }
-export function crop(img, x0, x1) { const W = x1 - x0, g = new Uint8ClampedArray(W * img.height); for (let y = 0; y < img.height; y++) g.set(img.gray.subarray(y * img.width + x0, y * img.width + x1), y * W); return { gray: g, width: W, height: img.height, spacing: img.spacing ?? null }; }
+export function crop(img, x0, x1, y0 = 0, y1 = img.height) { const W = x1 - x0, H = y1 - y0, g = new Uint8ClampedArray(W * H); for (let y = 0; y < H; y++) g.set(img.gray.subarray((y + y0) * img.width + x0, (y + y0) * img.width + x1), y * W); return { gray: g, width: W, height: H, spacing: img.spacing ?? null }; }
+
+// Many films on one picture: cuts along plain dark or white strips that run right across, again and
+// again. Returns [x0, y0, x1, y1] for each film, in reading order. Captions and markers are left out.
+export function panels(gray, w, h) {
+  const hist = new Uint32Array(256); for (let i = 0; i < gray.length; i += 7) hist[gray[i]]++; let top = 255; for (let n = 0; top > 0; top--) { n += hist[top]; if (n > gray.length / 7 * 0.02) break; }
+  const lo = Math.max(16, top * 0.1), hi = Math.max(228, top * 0.9), out = [];
+  const parts = ([x0, y0, x1, y1], down) => {
+    const n = down ? y1 - y0 : x1 - x0, m = down ? x1 - x0 : y1 - y0, step = Math.max(1, Math.floor(m / 260)), full = down ? h : w, runs = []; let a = -1, gap = 0;
+    for (let i = 0; i <= n; i++) {
+      let plain = i === n; if (!plain) { let c = 0, t = 0; for (let j = 0; j < m; j += step) { const v = down ? gray[(y0 + i) * w + x0 + j] : gray[(y0 + j) * w + x0 + i]; t++; if (v < lo || v > hi) c++; } plain = c / t >= 0.985; }
+      if (!plain) { if (a < 0) a = i; gap = 0; } else if (a >= 0) { gap++; if (i === n || gap >= Math.max(3, full * 0.01)) { runs.push([a, i - gap + 1]); a = -1; gap = 0; } }
+    }
+    return runs.filter(([p, q]) => q - p > full * 0.05).map(([p, q]) => (down ? [x0, y0 + p, x1, y0 + q] : [x0 + p, y0, x0 + q, y1]));
+  };
+  const cut = (r, depth) => { for (const down of [true, false]) { const s = parts(r, down); if (s.length > 1 && depth < 4) { for (const q of s) cut(q, depth + 1); return; } if (s.length === 1) r = s[0]; } if ((r[2] - r[0]) * (r[3] - r[1]) > 0.012 * w * h && r[3] - r[1] > h * 0.1) out.push(r); };
+  cut([0, 0, w, h], 0); return out;
+}
 
 export async function openUrl(url) { const i = new Image(); i.src = url; await i.decode(); return toGray(i, i.naturalWidth, i.naturalHeight); }

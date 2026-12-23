@@ -60,13 +60,15 @@ export function describeBreak(key, bone, localLine, count, fr) {
   }
   const dx = localLine.at(-1)[0] - localLine[0][0], dy = localLine.at(-1)[1] - localLine[0][1];
   const angle = Math.round(Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI);
-  const pattern = fr.pattern ? fr.pattern : count > 1 ? 'multifragmentary (comminuted)' : angle < 30 ? 'transverse' : angle < 65 ? 'oblique' : 'steep oblique or longitudinal';
+  // A break cut in by the app is a straight line, so its angle says nothing about the real break.
+  const unread = !!fr.auto && !fr.pattern, pattern = unread ? 'type not read from the film' : fr.pattern ? fr.pattern : count > 1 ? 'multifragmentary (comminuted)' : angle < 30 ? 'transverse' : angle < 65 ? 'oblique' : 'steep oblique or longitudinal';
   const shift = Math.hypot(fr.across ?? 0, fr.apart ?? 0, fr.depth ?? 0), bend = Math.hypot(fr.turn ?? 0, fr.tilt ?? 0);
   const displaced = shift >= 1 || bend >= 5;
   let named = '';
   if (key === 'radius' && seg === 3 && (fr.tilt || fr.depth)) named = (fr.tilt ?? 0) + (fr.depth ?? 0) * 3 > 0 ? 'Colles type (hand side tipped dorsally)' : 'Smith type (hand side tipped volarly)';
   if (key === 'mc5' && seg === 3) named = 'Boxer’s fracture';
-  return { seg, place, angle, pattern, displaced, shift, bend, named, code: aoCode(key, seg), carpal };
+  const moved = unread ? (displaced ? 'the pieces look displaced' : '') : displaced ? 'displaced' : 'not displaced', words = unread ? `likely fracture, ${pattern}${moved && `, ${moved}`}` : `${pattern} fracture, ${moved}`;
+  return { seg, place, angle, pattern, unread, words, displaced, shift, bend, named, code: aoCode(key, seg), carpal };
 }
 
 // Location part of the AO/OTA 2018 code. The A/B/C type needs the joint surface judged by a person.
