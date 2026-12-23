@@ -44,7 +44,9 @@ Then open http://localhost:8765. There is nothing to install or build.
 | | Status |
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
-| Forearm, lower leg, thigh X-ray | You tap both ends of each bone, then the outline snaps to the film. Tested on one forearm, four lower leg and two thigh films. The hip end fits less well on children |
+| Forearm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. Poor on knee, elbow and ankle close-ups; tap the bone ends to correct |
+| Finding a break by itself | Only clearly displaced forearm breaks, with the hand on the film. In a small test it found 1 of 8 broken forearms. The limits were set on 9 of those films, and raised no false alarm on 2 new unbroken ones |
+| Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |
 | Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
 | X-ray of the chest, skull, spine, foot, teeth | Not supported |

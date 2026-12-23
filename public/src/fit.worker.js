@@ -1,11 +1,18 @@
 import { placeByTaps, fitLong, settle, resize } from './longbones.js';
 import { fitHand, snapBones } from './register.js';
-self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gray, w, h, spacing, ends, bone, placement, mirror, mm, cutAt, taps } }) => {
+// A displaced forearm break: the same sideways step, in the same place, clearly, in at least five of the six
+// best placements. On leg films this gave false alarms, so it is used only where the hand anchors the fit.
+function vote(seen, mm) {
+  let best = null; for (const a of seen) { const c = seen.filter((b) => Math.sign(a.side) === Math.sign(b.side) && Math.abs(a.side - b.side) < 5 && Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 20 / mm), votes = new Set(c.map((q) => q.rank)).size, gain = c.reduce((t, q) => t + q.gain, 0); if (!best || votes + gain > best.votes + best.gain) best = { votes, gain, at: [0, 1].map((i) => c.reduce((t, q) => t + q.at[i], 0) / c.length), bone: [...new Set(c.map((q) => q.bone))].sort((x, y) => c.filter((q) => q.bone === y).reduce((t, q) => t + q.gain, 0) - c.filter((q) => q.bone === x).reduce((t, q) => t + q.gain, 0))[0] }; }
+  return best && best.votes >= 5 && best.gain >= 0.3 ? best : null;
+}
+self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gray, w, h, spacing, ends, bone, placement, mirror, mm, cutAt, taps, near } }) => {
   try {
     const g = Float32Array.from(gray, (v) => v / 255);
     if (job === 'long') {
       const k = Math.min(1, 800 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), small = k < 1 ? resize(g, w, h, W, H) : g, up = (p) => p.map((v) => v / k);
-      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), onProgress: (p) => self.postMessage({ id, progress: p }) });
+      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), near: near && { ...near, far: near.far?.map((v) => v * k), scale: near.scale ? near.scale * k : null }, onProgress: (p) => self.postMessage({ id, progress: p }) });
+      if (r) { r.possible = near?.far ? vote(r.seen, r.mmPerPx) : null; if (r.possible) r.possible.at = up(r.possible.at); delete r.seen; delete r.tries; }
       if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } }
       self.postMessage({ id, result: r }); return;
     }

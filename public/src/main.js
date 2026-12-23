@@ -1,11 +1,12 @@
 import { loadBones } from './bones.js';
 import { bakeBone, breakBone, trimAtFilm, applyMoves } from './fracture.js';
-import { filmToScene, placedAffine, applyAffine } from './geometry.js';
+import { filmToScene, placedAffine, applyAffine, bendAt, sceneToFilm } from './geometry.js';
 import { Viewer } from './viewer.js';
 import { FilmView, distalDir, localLine, dorsalTilt, shaftStep } from './film.js';
 import { boneInfo, GROUPS, describeBreak, healing, rangeText, SOURCES } from './info.js';
 import { openFile, openUrl, findSplit, crop } from './images.js';
 import { sideOf } from './longbones.js';
+import { findPart } from './part.js';
 import { ABOUT } from './about.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -69,7 +70,7 @@ $('#samples').innerHTML = SAMPLES.map((s, i) => `<button type="button" data-i="$
 $('#samples').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openSample(+b.dataset.i); });
 
 function reset(img) {
-  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null, byHand: false, preview: null });
+  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null, byHand: false, preview: null, opened: null });
   guide(null); viewer.clear(); viewer.open = 0; film.side = false; film.focus = null; film.level = 0; film.width = 1; film.invert = film.even = film.shaft = false; film.tint = null; $('#look').value = ''; film.setMode('view'); film.setImage(img.gray, img.width, img.height); sync();
 }
 
@@ -86,11 +87,14 @@ function focusFilm() { const q = Object.values(S.placements).flatMap((p) => [p.P
 
 function loadCase(c) { Object.assign(S, structuredClone({ part: c.part, mirror: c.mirror, hand: c.hand, placements: c.placements, fractures: c.fractures ?? [], active: 0 })); S.film.mmPerPx = c.mmPerPx; if (c.person) Object.assign(S.person, c.person); sync(); }
 
-export async function openUpload(file) {
+// One X-ray, or two of the same part: the first is the front view until the app has looked.
+export async function openUpload(file, second) {
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return openSheet(file);
   let img; try { img = await openFile(file); } catch (e) { say(esc(e.message), [['Close', () => say(null)]], true); return; }
-  S.token = {}; reset(img); $$('#samples button').forEach((b) => b.setAttribute('aria-pressed', false)); ui();
-  const cut = findSplit(img.gray, img.width, img.height); if (cut) useSplit(img, cut, file, true); else askPart(img, file);
+  let two = null; if (second) try { two = await openFile(second); } catch (e) { say(esc(e.message), [['Close', () => say(null)]], true); return; }
+  S.token = {}; const cut = !two && findSplit(img.gray, img.width, img.height), views = two ? [img, two] : cut ? [crop(img, 0, cut), crop(img, cut, img.width)] : [img];
+  reset(views[0]); if (views[1]) { S.side = views[1]; S.side.sameScale = !two; } S.opened = { img, file, cut, views, two }; $$('#samples button').forEach((b) => b.setAttribute('aria-pressed', false)); ui();
+  say(views[1] ? 'Two views of the same part are open.' : 'The X-ray is open.', [['Process X-ray', autoProcess, true]]); guide('<b>Ready.</b> Press the button to see the bones in 3D.', [['Process X-ray', autoProcess]]);
 }
 // Two views in one picture: one is used as the front view, the other is kept as the side view.
 function useSplit(img, cut, file, left) {
@@ -120,6 +124,73 @@ function standing(part, film) {
   keys.forEach((q, i) => { const L = (m[q].d[1] - m[q].p[1]) / film.mmPerPx, x = W / 2 + (i - (keys.length - 1) / 2) * 30 / film.mmPerPx; out[q] = { P: [x, H / 2 - L / 2], D: [x + (m[q].d[0] - m[q].p[0]) / film.mmPerPx, H / 2 + L / 2], w: 1 }; });
   return out;
 }
+// ---------- finding everything without questions ----------
+
+const PART_WORD = { hip: 'hip or pelvis', shoulder: 'shoulder or upper arm', chest: 'chest' };
+const hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+async function autoProcess() {
+  if (!S.gray) { $('#file').click(); return; } const O = S.opened ?? { views: [{ gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing }] }, token = S.token = {}, live = () => S.token === token;
+  let step = 0; const show = (t) => { say(t, [], false, step); guide(t); }, prog = (a, b) => (p) => live() && progress(step = a + (b - a) * p);
+  film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows.');
+  const views = []; for (const [i, v] of O.views.entries()) {
+    const part = await findPart(v.gray, v.width, v.height); let hand = null;
+    if (!(part.part === 'leg' && part.sure > 0.9) && !(part.part !== 'arm' && part.sure > 0.97)) try { const { findHand } = await import('./landmarks.js'); hand = await findHand(v.gray, v.width, v.height, prog(i * 0.2, i * 0.2 + 0.2)); } catch (e) { console.error(e); }
+    if (!live()) return; if (hand?.votes < 8) hand = null; views.push({ v, part, hand });
+  }
+  // The front view of an arm is the one with the hand spread widest.
+  const spread = (q) => q.hand ? hyp(q.hand.landmarks[5], q.hand.landmarks[17]) / hyp(q.hand.landmarks[0], q.hand.landmarks[9]) : 0;
+  if (views.length > 1 && spread(views[1]) > spread(views[0])) views.reverse();
+  const [f, s] = views, arm = views.some((q) => q.hand) || (f.part.part === 'arm'), votes = {}; for (const q of views) for (const [k, p] of Object.entries(q.part.all)) votes[k] = (votes[k] ?? 0) + p / views.length;
+  const best = arm ? 'arm' : Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
+  reset(f.v); if (s) S.side = s.v; S.opened = O; ui();
+  if (PART_WORD[best]) return noMatch(best, votes[best]);
+  // Direction of the limb, from the hand if there is one, else from the way up the film is.
+  const L = f.hand?.landmarks, near = { spread: 0.6, angle: [Math.PI / 2, Math.PI, -Math.PI / 2, 0][f.part.turn] };
+  if (L) {
+    const u = [L[9][0] - L[0][0], L[9][1] - L[0][1]], t = [L[4][0] - L[0][0], L[4][1] - L[0][1]], W = f.v.width, H = f.v.height, len = hyp(L[0], L[9]); let far = 0; while (far < 1e4) { const x = L[0][0] - u[0] / len * far, y = L[0][1] - u[1] / len * far; if (x < 0 || y < 0 || x > W || y > H) break; far += 2; }
+    if (far < 4.2 * len) { S.part = 'hand'; show('This is a hand. Placing its 29 bones.'); return fitTheHand(f.hand, prog(0.4, 1)); }
+    Object.assign(near, { angle: Math.atan2(u[1], u[0]), far: L[0], inset: 18, reach: 18, spread: 0.45, mirror: u[0] * t[1] - u[1] * t[0] > 0 ? -1 : 1 });
+    if (L.every(([x, y]) => x > W * 0.04 && y > H * 0.04 && x < W * 0.96 && y < H * 0.96)) near.scale = len / 95;
+  }
+  const kinds = arm ? ['forearm'] : ['leg', 'thigh']; show(arm ? 'This is a forearm. Placing the radius and ulna.' : 'This is a leg. Placing the bones.');
+  const res = await Promise.all(kinds.map((k, i) => work({ job: 'long', near, bones: Object.fromEntries(PARTS[k][1].map((q) => [q, slim(metaFor(k)[q])])), keys: PARTS[k][1], gray: f.v.gray, w: f.v.width, h: f.v.height, spacing: f.v.spacing }, i ? null : prog(0.4, 0.95), i).catch((e) => { console.error(e); return null; })));
+  if (!live()) return; const pick = (res[1]?.score ?? -9) > (res[0]?.score ?? -9) + 0.15 ? 1 : 0, r = res[pick]; if (!r) return askPart(O.img, O.file, 'The bones could not be found on this film. ');
+  S.part = kinds[pick]; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
+  // Below this the outlines were off the bones on the test films, so no break is read from them.
+  const weak = !!L && arm && (r.fit?.radius?.shaft ?? 1) < 1; let found = null; if (r.possible && !weak) found = await autoBreak(r.possible); if (!live()) return; report(found, !!L, weak);
+}
+// Cuts the bone straight across where its shaft steps sideways.
+async function autoBreak({ bone: key, at }) {
+  const b = metaFor()[key], p = S.placements[key], a = placedAffine(b, p, S.film, S.mirror), v = [p.D[0] - p.P[0], p.D[1] - p.P[1]], y = b.p[1] + (b.d[1] - b.p[1]) * ((at[0] - p.P[0]) * v[0] + (at[1] - p.P[1]) * v[1]) / (v[0] ** 2 + v[1] ** 2), [c, wd] = bendAt(p.bend, y), xs = []; b.outline.forEach((q, i) => { const n = b.outline[(i + 1) % b.outline.length]; if ((q[1] > y) !== (n[1] > y)) xs.push(q[0] + (n[0] - q[0]) * (y - q[1]) / (n[1] - q[1])); }); if (xs.length < 2) return null;
+  const x0 = Math.min(...xs) * wd + c - 3, x1 = Math.max(...xs) * wd + c + 3, line = [x0, x1].map((x) => sceneToFilm(S.film, applyAffine(a, x, y)));
+  const fr = { bone: key, line, across: 0, apart: 0, depth: 0, turn: 0, tilt: 0, slope: 0, seed: 3, auto: true }; S.fractures = [fr]; S.active = 0; await matchPiece(fr); if (!S.fractures.includes(fr)) return null;
+  rebuild([key]); if (!S.broken[key]?.seams.length) { S.fractures = []; rebuild([key]); ui(); return null; } select(key); S.panel = 'break'; setView('film'); ui(); return fr;
+}
+function report(fr, sure, weak = false) {
+  const part = { hand: 'hand and wrist', forearm: 'forearm', leg: 'lower leg', thigh: 'thigh' }[S.part];
+  const what = fr ? `A <b>possible displaced break of the ${esc(boneInfo(fr.bone).name.toLowerCase())}</b> was found and added. Check it against the film.` : S.part === 'forearm' && sure ? 'No clearly displaced break was found. Thin breaks are not found automatically yet, so this does not mean the bone is whole.' : S.part === 'forearm' ? 'The app looks for forearm breaks only when the hand is on the film too. If you see one, mark it.' : 'The app does not look for breaks on this part yet. If you see one, mark it on the film.';
+  if (weak) { say(`This was read as a <b>${part}</b>, but <b>the bones do not fit this film well</b>, so the app did not look for a break. Tap the ends of the bones to place them properly.`, [['Tap the ends', () => askEnds(S.part), true], ['Correct something', correct]], true); return; }
+  say(`This was read as a <b>${part}</b>. ${what}${sure ? '' : ' The bones were placed without a hand to guide them, so check that the outlines follow the film.'}`, [...(fr ? [['See the break', () => { setView('break'); ui(); }, true], ['Show on whole body', toBody], ['Remove this break', () => { S.fractures = []; S.active = 0; rebuild([fr.bone]); setView('film'); say(null); ui(); }]] : [['Mark a break', () => { say(null); startTrace(); }]]), ['Correct something', correct]], !sure);
+}
+function correct() {
+  const O = S.opened; say('What should be changed?', [...SIDES(), ...(S.part === 'hand' ? [] : [['Bones are off, tap their ends', () => askEnds(S.part)]]), ['Wrong body part', () => askPart(O?.img, O?.file)], ...(O?.views[1] ? [['Swap the two views', () => { S.token = {}; const a = S.side, b = { gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing, sameScale: a.sameScale }, o = S.opened, part = S.part; reset(a); S.side = b; S.opened = o; ui(); part === 'hand' ? startPart(part) : askEnds(part); }]] : []), ...(O?.cut ? [['It is one film', () => { S.token = {}; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; ui(); autoProcess(); }]] : []), ['Close', () => say(null)]]);
+}
+// Parts that one X-ray cannot be matched to in 3D: say so, and open named anatomy instead.
+function noMatch(part, sure) {
+  const to = part === 'chest' ? [['Open a named chest in 3D', async () => { await setTab('scan'); scan.open('chest'); }]] : [['Open the named skeleton in 3D', () => { setMode('advanced'); setTab('body'); }]];
+  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${PART_WORD[part]}</b> film. The app cannot match that part to 3D bones from an X-ray yet. It works for the hand, wrist, forearm, lower leg and thigh.`, [...to.map(([a, b]) => [a, b, true]), ['It is another part', () => askPart(S.opened?.img, S.opened?.file)]], true); guide(`<b>No matched 3D for this part yet.</b> You can look at standard anatomy instead.`, to);
+}
+
+// ---------- the Process buttons ----------
+
+let want = null; const pickScan = async (id) => { await setTab('scan'); $(id).click(); };
+$('#process').addEventListener('click', (e) => {
+  const k = e.target.dataset.process; if (!k) return;
+  if (k === 'xray') { if (S.sample || !S.gray) $('#file').click(); else autoProcess(); return; }
+  if (k === 'print') { if (S.opened && !S.sample) openSheet(S.opened.file); else { want = 'print'; $('#file').click(); } return; }
+  pickScan('#sc-files');
+});
+
 let sheet = null;
 async function openSheet(file) {
   const { SheetView } = await import('./sheet.js'); sheet ??= new SheetView($('#sheet'), { back: () => setTab('xray'), go: async (id) => { await setTab('scan'); scan.open(id); } });
@@ -135,7 +206,11 @@ async function startPart(part) {
   let hand; try { const { findHand } = await import('./landmarks.js'); hand = await findHand(S.gray, S.film.width, S.film.height, (p) => S.token === token && progress(p * 0.5)); } catch (e) { console.error(e); }
   if (S.token !== token) return; if (!hand || hand.votes < 3) { manual('hand'); return; }
   say('Fitting 29 bones to the outlines on the film.', [], false, 0.5);
-  const r = await work({ job: 'fit', bones: strip(B.meta), template: B.template, landmarks: hand.landmarks, gray: S.gray, w: S.film.width, h: S.film.height }, (p) => S.token === token && progress(0.5 + p * 0.5)).catch((e) => { console.error(e); return null; });
+  return fitTheHand(hand, (p) => S.token === token && progress(0.5 + p * 0.5));
+}
+async function fitTheHand(hand, onProgress) {
+  const token = S.token;
+  const r = await work({ job: 'fit', bones: strip(B.meta), template: B.template, landmarks: hand.landmarks, gray: S.gray, w: S.film.width, h: S.film.height }, onProgress).catch((e) => { console.error(e); return null; });
   if (S.token !== token) return; if (!r) return manual('hand');
   S.placements = r.placements; S.mirror = r.mirror; S.film.mmPerPx = S.spacing ?? r.mmPerPx; S.fitScore = r.score; afterPlace(r.score >= 0.92);
 }
@@ -190,9 +265,9 @@ function afterPlace(good) {
 }
 function hand(h) { S.hand = h; if (S.part === 'thigh') S.mirror = h === 'L' ? -1 : 1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
 
-let worker, wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
-function work(msg, onProgress) {
-  worker ??= new Worker(new URL('./fit.worker.js', import.meta.url), { type: 'module' }); const id = ++wid;
+const workers = []; let wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
+function work(msg, onProgress, lane = 0) {
+  const worker = workers[lane] ??= new Worker(new URL('./fit.worker.js', import.meta.url), { type: 'module' }), id = ++wid;
   return new Promise((ok, no) => { const h = ({ data }) => { if (data.id !== id) return; if (data.progress !== undefined) return onProgress?.(data.progress); worker.removeEventListener('message', h); data.error ? no(new Error(data.error)) : ok(data.result); }; worker.addEventListener('message', h); worker.addEventListener('error', (e) => no(e), { once: true }); worker.postMessage({ id, ...msg }); });
 }
 
@@ -284,7 +359,7 @@ const breakOf = (fr) => describeBreak(fr.bone, metaFor()[fr.bone], localLine(met
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 function card() {
-  const el = $('#card'), flag = S.sample?.alert ? `<p class="flag">${esc(S.sample.alert)}</p>` : ''; if (!S.placements) { el.innerHTML = `<p class="soft">${S.preview ? 'Standard bones of this body part. They take the shape and place of the bones on your film once you have tapped their ends.' : 'Open an X-ray and choose the body part. The bones then appear here in 3D.'}</p>`; return; }
+  const el = $('#card'), flag = S.sample?.alert ? `<p class="flag">${esc(S.sample.alert)}</p>` : ''; if (!S.placements) { el.innerHTML = `<p class="soft">${S.preview ? 'Standard bones of this body part. Press Process X-ray to fit them to your film.' : 'Upload an X-ray and press Process X-ray. The bones then appear here in 3D.'}</p>`; return; }
   const fr = S.fractures[S.active], k = S.selected;
   if (fr && (!k || k === fr.bone)) {
     const d = breakOf(fr), h = healing(fr.bone, d, S.person), i = boneInfo(fr.bone);
@@ -347,10 +422,17 @@ function ui() {
   sync(); card(); panel(); const has = !!S.placements, fr = S.fractures[S.active]; if (has) { S.preview = null; guide(null); }
   $('#trace').disabled = !has; $('#trace').classList.toggle('on', film.mode === 'trace'); $('#trace').textContent = S.fractures.length ? 'Add a break line' : 'Mark the break';
   $('#move').hidden = !fr || film.side; $('#move').classList.toggle('on', film.mode === 'move'); $('#adjust').disabled = !has || film.side; $('#adjust').classList.toggle('on', film.mode === 'adjust');
-  $('#film-tabs').hidden = !S.side; $$('#film-tabs button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.film === 'side') === film.side));
+  second(); $('#film-tabs').hidden = !S.side; $$('#film-tabs button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.film === 'side') === film.side));
   $('#open-break').hidden = !fr; $('#open-break').setAttribute('aria-pressed', viewer.open > 0); $('#view-break').disabled = !fr; $('#view-break').hidden = !fr; $('#backdrop').setAttribute('aria-pressed', viewer.xray > 0);
   if (has && !viewer.plane) viewer.setFilm(film.shown, S.film, Math.min(-22, viewer.bounds().min.z - 6));
   if (!has && viewer.plane) viewer.setFilm(film.shown, S.film, -30);
+}
+
+// The other X-ray of the pair, next to the one being worked on.
+function second() {
+  const b = $('#second'), v = S.side && (film.side ? { gray: S.gray, width: S.film.width, height: S.film.height } : S.side); b.hidden = !v; if (!v || b.gray === v.gray) return; b.gray = v.gray;
+  const c = b.querySelector('canvas'), x = c.getContext('2d'); c.width = v.width; c.height = v.height; const d = x.createImageData(v.width, v.height); for (let i = 0; i < v.gray.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v.gray[i]; d.data[i * 4 + 3] = 255; } x.putImageData(d, 0, 0);
+  const t = film.side ? 'Front view' : 'Side view'; b.querySelector('span').textContent = t; b.setAttribute('aria-label', `Work on the ${t.toLowerCase()}`);
 }
 
 // ---------- wiring ----------
@@ -375,8 +457,10 @@ function restoreFilm(f, bone) {
 async function openBody() {
   if (body) { await body.ready; body.refresh(); return; }
   const { BodyMap } = await import('./body.js');
-  body ??= new BodyMap($('#body-map'), { metaFor, samples: SAMPLES, person: () => S.person, snapshot, restore: restoreFilm, openTab: setTab, scan: () => scan });
+  body ??= new BodyMap($('#body-map'), { metaFor, samples: SAMPLES, person: () => S.person, snapshot, restore: restoreFilm, openTab: setTab, scan: () => scan }); await body.ready;
 }
+// Puts the break on the open X-ray onto the whole skeleton.
+async function toBody() { setMode('advanced'); await setTab('body'); await openBody(); $('#body-map [data-do=current]')?.click(); }
 
 $$('[data-mode-to]').forEach((b) => b.onclick = () => setMode(b.dataset.modeTo)); $$('[data-tab-to]').forEach((b) => b.onclick = () => setTab(b.dataset.tabTo));
 $$('.tabs button').forEach((b) => b.onclick = () => { S.panel = b.dataset.panel; $('#panel-body').scrollTop = 0; panel(); });
@@ -389,7 +473,21 @@ function setLook(v) { $('#look').value = v; film.invert = v.includes('invert'); 
 $('#look').onchange = (e) => setLook(e.target.value);
 $('#reset-view').onclick = resetView;
 $('#open-break').onclick = () => { viewer.open = viewer.open ? 0 : 12; viewer.apply(); ui(); };
-$('#file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openUpload(f); };
+$('#file').onchange = (e) => { const f = [...e.target.files], w = want; want = null; e.target.value = ''; if (!f.length) return; if (w === 'print') openSheet(f[0]); else openAny(f); };
+// One place for every kind of file: it looks at the files and opens the view they need.
+const XRAY = ['CR', 'DX', 'DR', 'RF', 'XA', 'MG', 'IO', 'PX', 'RG'];
+async function modality(file) {
+  const b = new Uint8Array(await file.slice(0, 8192).arrayBuffer()); if (String.fromCharCode(...b.slice(128, 132)) !== 'DICM') return null;
+  for (let i = 132; i < b.length - 10; i++) if (b[i] === 8 && !b[i + 1] && b[i + 2] === 0x60 && !b[i + 3]) return String.fromCharCode(b[i + 8], b[i + 9]).trim();
+  return null;
+}
+async function openAny(f) {
+  if (f.length > 2 || f.some((q) => /\.(nii(\.gz)?|nrrd|mha|mgz|mgh|zip)$/i.test(q.name))) return toScan(f);
+  const kinds = await Promise.all(f.map(modality)); if (kinds.some((k) => k && !XRAY.includes(k))) return toScan(f);
+  if (document.body.dataset.tab !== 'xray') await setTab('xray'); return openUpload(...f);
+}
+const toScan = async (f) => { await setTab('scan'); scan.own(f); };
+$('#second').onclick = () => { showFilm(film.side ? 'front' : 'side'); ui(); };
 // ---------- the settings dashboard ----------
 
 const LOOKS = [...$('#look').options].map((o) => [o.value, o.textContent]);
@@ -456,8 +554,8 @@ P.addEventListener('click', async (e) => {
 });
 export function caseFile() { return { part: S.part, mirror: S.mirror, hand: S.hand, mmPerPx: S.film.mmPerPx, width: S.film.width, height: S.film.height, placements: S.placements, fractures: S.fractures, measure: S.measure }; }
 
-let drags = 0; addEventListener('dragenter', (e) => { if (document.body.dataset.tab === 'xray' && e.dataTransfer?.types.includes('Files')) { drags++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (drags && --drags <= 0) $('#drop').hidden = true; }); addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; if (['scan', 'body'].includes(document.body.dataset.tab)) return; const f = e.dataTransfer.files[0]; if (f) openUpload(f); });
+let drags = 0; addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { drags++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (drags && --drags <= 0) $('#drop').hidden = true; }); addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; const f = [...e.dataTransfer.files]; if (f.length) openAny(f); });
 
 window.xv = { get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
 let m0 = 'basic'; try { m0 = localStorage.getItem('mode') ?? 'basic'; } catch {}

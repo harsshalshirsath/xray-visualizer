@@ -14,8 +14,9 @@
 <body data-mode="basic" data-tab="xray">
 <header>
   <h1>X-ray Visualizer</h1>
-  <nav aria-label="Scan type"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button><button type="button" class="adv" data-tab-to="body" aria-pressed="false">Whole body</button></nav>
+  <nav aria-label="Views"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button><button type="button" class="adv" data-tab-to="body" aria-pressed="false">Whole body</button></nav>
   <div class="grow"></div>
+  <label class="btn primary" for="file" title="X-ray, CT, MRI, cone beam CT, printed films or PDF">Upload any scan</label><input id="file" type="file" multiple class="sr">
   <button type="button" class="link" id="settings" aria-expanded="false" aria-controls="dash">Settings</button>
   <button type="button" class="link" id="about">About and limits</button>
   <div class="seg" role="group" aria-label="Level of detail"><button type="button" data-mode-to="basic">Basic</button><button type="button" data-mode-to="advanced">Advanced</button></div>
@@ -25,11 +26,10 @@
   <section class="pane" id="film-pane" aria-label="X-ray">
     <div class="bar">
       <div class="thumbs" id="samples" role="group" aria-label="Sample X-rays"></div>
-      <div class="grow"></div>
-      <label class="btn primary" for="file">Upload X-ray</label><input id="file" type="file" accept="image/*,.dcm,application/dicom,.pdf,application/pdf" class="sr">
     </div>
-    <div class="stage" id="film"><div class="over"><select id="look" aria-label="Colours of the film"><option value="">Normal</option><option value="invert">Inverted</option><option value="warm">Red and yellow</option><option value="even">Even brightness</option><option value="even warm">Even, red and yellow</option><option value="even invert">Even, inverted</option></select><button type="button" class="btn quiet" id="outlines" aria-pressed="true">Outlines</button><button type="button" class="btn quiet" id="film-fit">Whole film</button></div></div>
+    <div id="pair"><div class="stage" id="film"><div class="over"><select id="look" aria-label="Colours of the film"><option value="">Normal</option><option value="invert">Inverted</option><option value="warm">Red and yellow</option><option value="even">Even brightness</option><option value="even warm">Even, red and yellow</option><option value="even invert">Even, inverted</option></select><button type="button" class="btn quiet" id="outlines" aria-pressed="true">Outlines</button><button type="button" class="btn quiet" id="film-fit">Whole film</button></div></div><button type="button" id="second" hidden><canvas></canvas><span></span></button></div>
     <div class="msg" id="film-msg" role="status" hidden></div>
+    <div class="bar" id="process" role="group" aria-labelledby="process-label"><span class="soft" id="process-label">Process</span><button type="button" class="btn primary" data-process="xray" aria-label="Process X-ray">X-ray</button><button type="button" class="btn" data-process="ct" aria-label="Process CT scan">CT</button><button type="button" class="btn" data-process="mri" aria-label="Process MRI scan">MRI</button><button type="button" class="btn" data-process="cbct" aria-label="Process cone beam CT">Cone beam CT</button><button type="button" class="btn" data-process="print" aria-label="Process printed films or PDF">Printed films, PDF</button></div>
     <div class="bar foot">
       <div class="seg" id="film-tabs" role="group" aria-label="Which X-ray" hidden><button type="button" data-film="front" aria-pressed="true">Front view</button><button type="button" data-film="side" aria-pressed="false">Side view</button></div>
       <button type="button" class="btn" id="trace">Mark the break</button>
@@ -65,7 +65,7 @@
 
 <main id="body-map" hidden></main>
 
-<div id="drop" hidden>Drop the X-ray to open it</div>
+<div id="drop" hidden>Drop any scan to open it</div>
 <dialog id="dlg"><form method="dialog"><button class="x" aria-label="Close">Close</button></form><div id="dlg-body"></div></dialog>
 <script type="module" src="src/main.js"></script>
 </body>
