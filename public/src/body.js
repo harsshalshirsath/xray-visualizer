@@ -135,9 +135,9 @@ export class BodyMap {
     const by = new Map(); for (const f of c.fractures) by.set(f.bone, [...(by.get(f.bone) ?? []), f]);
     for (const [bone, fs] of by) {
       const pl = c.placements[bone], onBone = (l, mirror) => localLine(meta[bone], pl, l, { width: c.width, height: c.height, mmPerPx: c.mmPerPx }, mirror), line = (f, mirror) => onBone(f.line, mirror);
-      const arm = c.part === 'hand' || c.part === 'forearm', face = arm ? c.mirror * (c.hand === 'L' ? -1 : 1) : 1;
+      const arm = ['hand', 'forearm', 'elbow'].includes(c.part), back = meta[bone].turned ? -1 : 1, face = back * (c.part === 'elbow' ? -1 : arm ? c.mirror * (c.hand === 'L' ? -1 : 1) : 1);
       // The skeleton's bone is straight, so the bend that made the bone follow the film is taken out again.
-      const straight = (l, mirror) => onBone(l, mirror).map(([x, y]) => { const [shift, wide] = bendAt(pl.bend, y); return [(x - shift) / wide, y]; });
+      const straight = (l, mirror) => onBone(l, mirror).map(([x, y]) => { const [shift, wide] = bendAt(pl.bend, y); return [back * (x - shift) / wide, y]; });
       const cut = (f, mirror) => { const a = straight(f.line, mirror), b = f.far ? straight(f.far, mirror) : null; return b && f.farInFront ? { line: b, far: a, face } : { line: a, far: b, face }; };
       const d = describeBreak(bone, meta[bone], line(fs[0], c.mirror), fs.length, fs[0]), i = boneInfo(bone);
       made.push(this.place({ type: 'Fracture', title: `${i.name}, ${d.place}`, detail: `${cap(d.words)}${d.named ? `. ${d.named}` : ''}`, bone, side: c.hand === 'L' ? 'L' : 'R', arm, linesFor: (m) => fs.map((f) => cut(f, m)), mirror: c.mirror, facts: { code: d.code, d }, film, note: same.find((j) => j.bone === bone)?.note ?? '' }));

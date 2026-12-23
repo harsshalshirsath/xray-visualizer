@@ -40,3 +40,20 @@ export async function upperArm({ view: v, joints = [], bones, run }) {
   const f = r.fit.humerus, close = f.shaft >= 0.4 || (f.ends[0] >= 0.85 && f.shaft >= 0.14 && r.agree >= 2), good = r.air < 0.35 && r.score >= 1.3 && close && (J.length ? r.rank >= 1.8 : r.agree >= (off ? 3 : 1) && r.rank >= 1.84);
   return { ...r, joint: !!J.length, good, weak: r.rank < 2.1 || r.score < 1.5 };
 }
+
+// A straight elbow seen from the front: the upper arm bone first, then the forearm bones from its lower end,
+// at the same size and in the same direction. A bent elbow is seen from the side, where these outlines do
+// not hold, so it is not placed. Returns null unless all three bones fit.
+export async function straightElbow({ view: v, joints = [], bones, run }) {
+  const J = joints.filter((q) => q.joint === 'elbow' && q.sure >= 0.12).slice(0, 2), sure = J[0]?.sure >= 0.5, mm = v.spacing ?? null, R = [];
+  const from = sure ? [[J[0].x, J[0].y]] : [...J.map((q) => [q.x, q.y]), [v.width / 2, v.height * 0.35], [v.width / 2, v.height * 0.5], [v.width * 0.35, v.height * 0.42], [v.width * 0.65, v.height * 0.42]];
+  for (const far of from) R.push(run('upper', { close: true, view: [140, 700], angle: DOWN, spread: 0.6, far, reach: 40 }, mm, R.length % 2));
+  const all = (await Promise.all(R)).filter(Boolean).map((r) => { const p = r.placements.humerus, f = r.fit.humerus; return { ...r, air: airBeside(v, bones.humerus, p, r.mirror, r.mmPerPx), rank: r.score + 0.5 * f.shaft + 0.3 * f.ends[1] }; }).filter((r) => r.air < 0.35 && r.fit.humerus.shaft >= 0.2 && r.fit.humerus.ends[1] >= -0.3).sort((a, b) => b.rank - a.rank);
+  // The forearm bones are drawn from the back and the upper arm bone from the front, so one is the mirror image of the other.
+  let best = null; for (const r of all.slice(0, 3)) {
+    const p = r.placements.humerus, q = await run('forearm', { close: true, angle: Math.atan2(p.D[1] - p.P[1], p.D[0] - p.P[0]), spread: 0.45, body: p.D, bodyReach: 32, mirror: -r.mirror }, r.mmPerPx, 0); if (!q) continue;
+    const air = Math.max(...['radius', 'ulna'].map((k) => airBeside(v, bones[k], q.placements[k], q.mirror, r.mmPerPx))), sum = r.rank + q.score; if (!best || sum > best.sum) best = { ...r, fore: q, sum, air: Math.max(r.air, air) };
+  }
+  if (!best) return null; const { humerus: h } = best.fit, { radius: a, ulna: b } = best.fore.fit;
+  return { ...best, low: Math.min(h.shaft, a.shaft, b.shaft), good: best.air < 0.35 && best.score >= 1.45 && best.fore.score >= 1.15 && Math.min(a.shaft, b.shaft) >= 0.25 };
+}

@@ -38,7 +38,7 @@ export function boneInfo(key) {
   };
 }
 
-export const GROUPS = ['Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh'];
+export const GROUPS = ['Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh'];
 
 // ---------- where the break is ----------
 
