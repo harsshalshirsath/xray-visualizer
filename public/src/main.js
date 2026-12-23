@@ -209,13 +209,15 @@ async function processOne() {
   if (top) Object.assign(near, { body: xy(top), bodyReach: 28 }); if (end && !L) Object.assign(near, { far: xy(end), reach: 24 });
   if (!arm) {
     show('This is a leg. Placing the thigh, shin and calf bone.'); const { wholeLeg, starts } = await import('./leg.js'); let at = f.eye?.joints ?? [], n = 0, tries = [at];
-    if (f.eye) { const { scout } = await import('./scout.js'); tries = await within(starts(scout, f.v, at), 120, 'The joint finder').catch((e) => { console.error(e); return []; }); if (!live()) return; }
+    // Both views show the same part, so both have a say in whether this is an ankle or foot.
+    const mean = (k) => views.reduce((t, q) => t + (q.part.fine?.[k] ?? 0), 0) / views.length, foot = mean('foot') > 0.6 && mean('leg') < 0.2;
+    if (f.eye) { const { scout } = await import('./scout.js'); tries = await within(starts(scout, f.v, at, foot), 120, 'The joint finder').catch((e) => { console.error(e); return []; }); if (!live()) return; }
     const run = (k, nearK, mm, lane) => work({ job: 'long', near: nearK, bones: Object.fromEntries(PARTS[k][1].map((q) => [q, slim(metaFor(k)[q])])), keys: PARTS[k][1], gray: f.v.gray, w: f.v.width, h: f.v.height, spacing: mm }, null, lane).then((q) => { if (live()) progress(0.4 + 0.55 * (1 - 0.6 ** ++n)); return q; }).catch((e) => { console.error(e); return null; });
     let r = null; for (const J of tries) { const q = await wholeLeg({ view: f.v, joints: J, bones: metaFor('limb'), run }); if (!live()) return; if (q && (!r || q.rank > r.rank)) { r = q; at = J; } } S.read = { votes, joints: at, whole: true, score: r?.score, low: r?.low, parts: r?.parts, fit: r?.fit };
     const weak = !!at[0]?.weak; if (r && r.score >= (weak ? 1.4 : 1.1) && r.on >= 0.2 && r.low >= 0.7) {
       S.part = r.placements.femur ? 'limb' : 'leg'; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); const sure = !weak && r.score >= 1.35 && r.low >= 1.1; if (live()) report(cut, sure, false, !sure); return;
     }
-    await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), foot = !saw('knee') && (saw('ankle') || fine.foot > fine.leg); noFit(saw('knee') ? 'a knee' : foot ? 'an ankle or foot' : 'a leg', 'leg', foot ? 'foot' : 'leg'); return;
+    await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), low = !saw('knee') && (saw('ankle') || fine.foot > fine.leg); noFit(saw('knee') ? 'a knee' : low ? 'an ankle or foot' : 'a leg', 'leg', low ? 'foot' : 'leg'); return;
   }
   // A wrist or elbow alone does not say which way the arm runs, so both ways are tried and the better fit wins.
   if (!L && !!top !== !!end) near.spread = Math.PI;

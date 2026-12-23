@@ -23,15 +23,17 @@ export async function turnedJoints(scout, v) {
 // Where to start from: one or more sets of joints to try. Films where none is clear are looked at again
 // lying on their side, then with a dark border of two sizes, which shows joints near the edge or beside
 // a bad break. Those weak signs can be off, so the best few are all tried.
-export async function starts(scout, v, joints = []) {
-  const clear = (J) => J.some((q) => (q.joint === 'knee' && q.sure > 0.35) || (q.joint === 'ankle' && q.sure > 0.5)); if (clear(joints)) return [joints]; const t = await turnedJoints(scout, v); if (clear(t)) return [t];
-  const k = Math.max(1, Math.ceil(Math.max(v.width, v.height) / 700)), w = Math.floor(v.width / k), h = Math.floor(v.height / k), all = [], small = new Uint8ClampedArray(w * h);
+// foot: the film clearly shows an ankle or foot. A broken ankle can look like a knee, so an unsure knee is then left out.
+export async function starts(scout, v, joints = [], foot = false) {
+  const keep = (J) => foot ? J.filter((q) => q.joint !== 'knee' || q.sure >= 0.6) : J; joints = keep(joints);
+  const clear = (J) => J.some((q) => (q.joint === 'knee' && q.sure > 0.35) || (q.joint === 'ankle' && q.sure > 0.5)); if (clear(joints)) return [joints]; const t = keep(await turnedJoints(scout, v)); if (clear(t)) return [t];
+  const k = Math.max(1, Math.ceil(Math.max(v.width, v.height) / 700)), w = Math.floor(v.width / k), h = Math.floor(v.height / k), all = foot ? [...joints] : [], small = new Uint8ClampedArray(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) s += v.gray[(y * k + j) * v.width + x * k + i]; small[y * w + x] = s / (k * k); }
   for (const part of [0.25, 0.5]) {
     const n = Math.round(w * part), m = Math.round(h * part), W = w + 2 * n, H = h + 2 * m, g = new Uint8ClampedArray(W * H); for (let y = 0; y < h; y++) g.set(small.subarray(y * w, (y + 1) * w), (y + m) * W + n);
     for (const q of (await readTwice(scout, { gray: g, width: W, height: H })).joints) all.push({ joint: q.joint, x: (q.x - n) * k, y: (q.y - m) * k, sure: q.sure });
   }
-  const out = [], near = 0.1 * Math.max(v.width, v.height); for (const q of all.filter((j) => j.sure > 0.2 && /knee|ankle/.test(j.joint) && j.x > 0 && j.y > 0 && j.x < v.width && j.y < v.height).sort((a, b) => b.sure - a.sure)) if (out.length < 4 && out.every(([p]) => p.joint !== q.joint || Math.hypot(p.x - q.x, p.y - q.y) > near)) out.push([{ ...q, sure: 0.6, weak: q.sure }]); return out;
+  const out = [], sure = keep(all), near = 0.1 * Math.max(v.width, v.height); for (const q of sure.filter((j) => j.sure > 0.2 && /knee|ankle/.test(j.joint) && j.x > 0 && j.y > 0 && j.x < v.width && j.y < v.height).sort((a, b) => b.sure - a.sure)) if (out.length < 4 && out.every(([p]) => p.joint !== q.joint || Math.hypot(p.x - q.x, p.y - q.y) > near)) out.push([{ ...q, sure: 0.6, weak: q.sure }]); return out;
 }
 
 // run(kind, near, mm, lane) does one search. Returns null when no joint anchors the leg.
