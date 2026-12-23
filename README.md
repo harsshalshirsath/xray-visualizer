@@ -37,7 +37,7 @@ Then open http://localhost:8765. There is nothing to install or build.
 | | Status |
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
-| Forearm, lower leg, thigh X-ray | You tap both ends of each bone, then the outline snaps to the film. Tested on six films |
+| Forearm, lower leg, thigh X-ray | You tap both ends of each bone, then the outline snaps to the film. Tested on one forearm, four lower leg and two thigh films. The hip end fits less well on children |
 | Two views in one picture | Can be split into front and side view |
 | Photos or PDFs of printed CT or MRI films | Slices can be viewed. No 3D, because the sheet does not hold the full scan |
 | X-ray of the chest, skull, spine, foot, teeth | Not supported |
