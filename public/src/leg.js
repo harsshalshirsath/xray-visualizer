@@ -8,7 +8,7 @@ const flip = ({ gray, width: w, height: h }) => { const g = new Uint8ClampedArra
 // Reads the film and its mirror image. The mirror image adds joints. It changes the body part only
 // if the first answer is unsure and saw no joint, while the mirror image clearly shows one.
 export async function readTwice(scout, v) {
-  const a = await scout(v.gray, v.width, v.height), b = await scout(flip(v).gray, v.width, v.height), mean = (p, q) => Object.fromEntries(Object.keys(p).map((k) => [k, (p[k] + q[k]) / 2])), all = mean(a.all, b.all), joints = a.joints.map((q) => ({ ...q })), sure = a.sure >= 0.6 || a.joints[0]?.sure >= 0.3 || !(b.joints[0]?.sure >= 0.7), top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1])[0];
+  const [a, b] = await Promise.all([scout(v.gray, v.width, v.height), scout(flip(v).gray, v.width, v.height)]), mean = (p, q) => Object.fromEntries(Object.keys(p).map((k) => [k, (p[k] + q[k]) / 2])), all = mean(a.all, b.all), joints = a.joints.map((q) => ({ ...q })), sure = a.sure >= 0.6 || a.joints[0]?.sure >= 0.3 || !(b.joints[0]?.sure >= 0.7), top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1])[0];
   for (const q of b.joints) {
     const x = v.width - q.x, o = joints.find((r) => r.joint === q.joint && Math.hypot(r.x - x, r.y - q.y) < 0.1 * Math.max(v.width, v.height));
     if (!o) { joints.push({ ...q, x }); continue; } const t = o.sure + q.sure; o.x = (o.x * o.sure + x * q.sure) / t; o.y = (o.y * o.sure + q.y * q.sure) / t; o.sure = Math.max(o.sure, q.sure);
@@ -17,7 +17,7 @@ export async function readTwice(scout, v) {
 }
 // Joints missed on an upright film are sometimes seen when it lies on its side.
 export async function turnedJoints(scout, v) {
-  const r = rot(v), l = rot(rot(r)), out = []; for (const [q, back] of [[r, (x, y) => [y, v.height - x]], [l, (x, y) => [v.width - y, x]]]) for (const j of (await scout(q.gray, q.width, q.height)).joints) { const [x, y] = back(j.x, j.y); out.push({ ...j, x, y }); } return out.sort((p, q) => q.sure - p.sure);
+  const r = rot(v), l = rot(rot(r)), out = [], both = await Promise.all([r, l].map((q) => scout(q.gray, q.width, q.height))); for (const [i, back] of [(x, y) => [y, v.height - x], (x, y) => [v.width - y, x]].entries()) for (const j of both[i].joints) { const [x, y] = back(j.x, j.y); out.push({ ...j, x, y }); } return out.sort((p, q) => q.sure - p.sure);
 }
 
 // Where to start from: one or more sets of joints to try. Films where none is clear are looked at again
@@ -29,10 +29,10 @@ export async function starts(scout, v, joints = [], foot = false) {
   const clear = (J) => J.some((q) => (q.joint === 'knee' && q.sure > 0.35) || (q.joint === 'ankle' && q.sure > 0.5)); if (clear(joints)) return [joints]; const t = keep(await turnedJoints(scout, v)); if (clear(t)) return [t];
   const k = Math.max(1, Math.ceil(Math.max(v.width, v.height) / 700)), w = Math.floor(v.width / k), h = Math.floor(v.height / k), all = foot ? [...joints] : [], small = new Uint8ClampedArray(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) s += v.gray[(y * k + j) * v.width + x * k + i]; small[y * w + x] = s / (k * k); }
-  for (const part of [0.25, 0.5]) {
+  for (const found of await Promise.all([0.25, 0.5].map(async (part) => {
     const n = Math.round(w * part), m = Math.round(h * part), W = w + 2 * n, H = h + 2 * m, g = new Uint8ClampedArray(W * H); for (let y = 0; y < h; y++) g.set(small.subarray(y * w, (y + 1) * w), (y + m) * W + n);
-    for (const q of (await readTwice(scout, { gray: g, width: W, height: H })).joints) all.push({ joint: q.joint, x: (q.x - n) * k, y: (q.y - m) * k, sure: q.sure });
-  }
+    return (await readTwice(scout, { gray: g, width: W, height: H })).joints.map((q) => ({ joint: q.joint, x: (q.x - n) * k, y: (q.y - m) * k, sure: q.sure }));
+  }))) all.push(...found);
   const out = [], sure = keep(all), near = 0.1 * Math.max(v.width, v.height); for (const q of sure.filter((j) => j.sure > 0.2 && /knee|ankle/.test(j.joint) && j.x > 0 && j.y > 0 && j.x < v.width && j.y < v.height).sort((a, b) => b.sure - a.sure)) if (out.length < 4 && out.every(([p]) => p.joint !== q.joint || Math.hypot(p.x - q.x, p.y - q.y) > near)) out.push([{ ...q, sure: 0.6, weak: q.sure }]); return out;
 }
 

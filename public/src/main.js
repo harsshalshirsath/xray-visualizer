@@ -170,7 +170,7 @@ async function processOne() {
   film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows. The first time takes longer, because the reader has to load.');
   // Breaks are looked for from the start, while the part is read.
   const views = O.views.map((v) => { const q = { v, hand: null, found: within(findBreaks(v), 120, 'The break finder').catch((e) => { console.error(e); return null; }) }; return q; });
-  for (const q of views) { try { Object.assign(q, await readPart(q.v)); } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; } if (!live()) return; }
+  try { await Promise.all(views.map(async (q) => Object.assign(q, await readPart(q.v)))); if (!live()) return; } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
   const readHand = async (q, i) => { if (q.asked) return; q.asked = true; try { const { findHand } = await import('./landmarks.js'), hand = await within(findHand(q.v.gray, q.v.width, q.v.height, prog(0.3 + i * 0.1, 0.4 + i * 0.1)), 120, 'The hand finder'); q.hand = hand?.votes < 8 ? null : hand; } catch (e) { console.error(e); } };
   // One picture cut in two must show the same part twice. If not, it was one film after all.
   if (O.cut && views.length > 1 && views[0].part.part !== views[1].part.part) { for (const [i, q] of views.entries()) await readHand(q, i); if (!live()) return; if (!views.every((q) => q.hand)) { S.opened = { ...O, cut: null, views: [O.img] }; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; return processOne(); } }
