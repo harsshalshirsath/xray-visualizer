@@ -32,7 +32,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ---------- 3D view of named parts ----------
 
-class PartsView {
+export class PartsView {
   constructor(host, onPick) {
     this.host = host; this.onPick = onPick; this.parts = []; this.sel = -1; this.names = true; this.fadeRest = true; this.explode = 0; this.isolate = false;
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setClearColor(0x0b0d10); r.toneMapping = THREE.ACESFilmicToneMapping; host.append(r.domElement);
@@ -231,7 +231,7 @@ export class ScanView {
 
   // ---------- a scan of your own ----------
   async own(files) {
-    const run = this.run = {}; this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', false));
+    const run = this.run = {}; this.ownFiles = files; this.root.querySelectorAll('[data-id]').forEach((b) => b.setAttribute('aria-pressed', false));
     try {
       const nii = files.find((f) => /\.(nii(\.gz)?|nrrd|mha|mgz|mgh)$/i.test(f.name)); if (nii) return await this.showOwn(nii, nii.name, null, run);
       if (this.onPictures && files.every((f) => /\.(jpe?g|png|webp|pdf)$/i.test(f.name))) return this.onPictures(files[0]);

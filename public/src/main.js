@@ -17,7 +17,7 @@ const B = await loadBones();
 const wholeForearm = Object.fromEntries(['radius', 'ulna'].map((k) => {
   const b = B.meta[k], lo = b.bounds[0][1], e = b.outline.filter((p) => p[1] < lo + 12); return [k, { ...b, p: [e.reduce((a, p) => a + p[0], 0) / e.length, lo] }];
 }));
-const metaFor = () => S.part === 'forearm' ? { ...B.meta, ...wholeForearm } : B.meta;
+const metaFor = (part = S.part) => part === 'forearm' ? { ...B.meta, ...wholeForearm } : B.meta;
 
 const viewer = new Viewer($('#three'), { onPick: (k) => select(k), onHover: (k) => { if (viewer.hover !== k) { viewer.hover = k; if (viewer.names !== 'all') viewer.dirty = true; } } });
 const film = new FilmView($('#film'), {
@@ -68,7 +68,7 @@ $('#samples').innerHTML = SAMPLES.map((s, i) => `<button type="button" data-i="$
 $('#samples').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openSample(+b.dataset.i); });
 
 function reset(img) {
-  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null });
+  Object.assign(S, { film: { width: img.width, height: img.height, mmPerPx: 0.25 }, gray: img.gray, spacing: img.spacing ?? null, fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], broken: {}, sample: null, mirror: 1, hand: 'R', fitScore: null, focus: null, filmId: null });
   viewer.clear(); viewer.open = 0; film.side = false; film.focus = null; film.level = 0; film.width = 1; film.invert = film.even = film.shaft = false; film.tint = null; $('#look').value = ''; film.setMode('view'); film.setImage(img.gray, img.width, img.height); sync();
 }
 
@@ -321,9 +321,28 @@ function ui() {
 
 // ---------- wiring ----------
 
-function setMode(m) { document.body.dataset.mode = m; $$('[data-mode-to]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.modeTo === m)); try { localStorage.setItem('mode', m); } catch {} if (m === 'basic') { if (film.mode === 'adjust' || film.mode === 'measure') film.setMode('view'); viewer.isolate = false; viewer.explode = 0; viewer.hidden.clear(); viewer.apply(); } ui(); scan?.setMode(m); }
+function setMode(m) { document.body.dataset.mode = m; $$('[data-mode-to]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.modeTo === m)); try { localStorage.setItem('mode', m); } catch {} if (m === 'basic') { if (film.mode === 'adjust' || film.mode === 'measure') film.setMode('view'); viewer.isolate = false; viewer.explode = 0; viewer.hidden.clear(); viewer.apply(); } ui(); scan?.setMode(m); if (m === 'basic' && document.body.dataset.tab === 'body') setTab('xray'); }
 let scan = null;
-async function setTab(t) { document.body.dataset.tab = t; $$('[data-tab-to]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tabTo === t)); $('#xray').hidden = t !== 'xray'; $('#scan').hidden = t !== 'scan'; $('#sheet').hidden = t !== 'sheet'; if (t === 'scan' && !scan) { const { ScanView } = await import('./scans.js'); scan = new ScanView($('#scan')); scan.onPictures = openSheet; scan.setMode(document.body.dataset.mode); } }
+async function setTab(t) { document.body.dataset.tab = t; $$('[data-tab-to]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tabTo === t)); $('#xray').hidden = t !== 'xray'; $('#scan').hidden = t !== 'scan'; $('#sheet').hidden = t !== 'sheet'; $('#body-map').hidden = t !== 'body'; if (t === 'body') openBody(); if (t === 'scan' && !scan) { const { ScanView } = await import('./scans.js'); scan = new ScanView($('#scan')); scan.onPictures = openSheet; scan.setMode(document.body.dataset.mode); } }
+
+// ---------- whole body: one skeleton with the injuries from every film and scan ----------
+
+let body = null, filmId = 0;
+// The X-ray that is open now, kept whole so that it can be opened again later. brief: only what a label needs.
+function snapshot(brief) {
+  if (!S.placements) return null; const name = S.sample?.title ?? 'your X-ray'; if (brief) return { name, breaks: S.fractures.length };
+  S.filmId ??= S.sample ? `sample:${S.sample.file}` : `film:${++filmId}:${Date.now()}`;
+  return { id: S.filmId, name, sample: S.sample, case: structuredClone(caseFile()), gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing, side: S.side };
+}
+function restoreFilm(f, bone) {
+  S.token = {}; say(null); reset({ gray: f.gray, width: f.width, height: f.height, spacing: f.spacing }); loadCase(f.case); Object.assign(S, { sample: f.sample ?? null, side: f.side ?? null, measure: structuredClone(f.case.measure ?? []), filmId: f.id });
+  focusFilm(); $$('#samples button').forEach((b, i) => b.setAttribute('aria-pressed', SAMPLES[i].file === f.sample?.file)); rebuild(); setView('film'); select(bone ?? null);
+}
+async function openBody() {
+  if (body) { await body.ready; body.refresh(); return; }
+  const { BodyMap } = await import('./body.js');
+  body ??= new BodyMap($('#body-map'), { metaFor, samples: SAMPLES, person: () => S.person, snapshot, restore: restoreFilm, openTab: setTab, scan: () => scan });
+}
 
 $$('[data-mode-to]').forEach((b) => b.onclick = () => setMode(b.dataset.modeTo)); $$('[data-tab-to]').forEach((b) => b.onclick = () => setTab(b.dataset.tabTo));
 $$('.tabs button').forEach((b) => b.onclick = () => { S.panel = b.dataset.panel; $('#panel-body').scrollTop = 0; panel(); });
@@ -402,8 +421,8 @@ P.addEventListener('click', async (e) => {
 export function caseFile() { return { part: S.part, mirror: S.mirror, hand: S.hand, mmPerPx: S.film.mmPerPx, width: S.film.width, height: S.film.height, placements: S.placements, fractures: S.fractures, measure: S.measure }; }
 
 let drags = 0; addEventListener('dragenter', (e) => { if (document.body.dataset.tab === 'xray' && e.dataTransfer?.types.includes('Files')) { drags++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (drags && --drags <= 0) $('#drop').hidden = true; }); addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; if (document.body.dataset.tab === 'scan') return; const f = e.dataTransfer.files[0]; if (f) openUpload(f); });
+addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; if (['scan', 'body'].includes(document.body.dataset.tab)) return; const f = e.dataTransfer.files[0]; if (f) openUpload(f); });
 
-window.xv = { get scan() { return scan; }, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
+window.xv = { get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
 let m0 = 'basic'; try { m0 = localStorage.getItem('mode') ?? 'basic'; } catch {}
 setMode(m0); if (SAMPLES.length) openSample(0);

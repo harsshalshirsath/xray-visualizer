@@ -26,6 +26,13 @@ Then open http://localhost:8765. There is nothing to install or build.
 - Colour views of the film: inverted, red and yellow, even brightness.
 - Four real fracture X-rays are included: two wrists, a thumb and a shin.
 
+**Whole body tab (Advanced)**
+
+- One labelled skeleton for a patient with several injuries: 205 bones, 28 teeth and the main organs.
+- Every break traced in the X-ray tab can be added. It is drawn on the right bone, at the same place and angle, and opens its own X-ray and 3D break.
+- Mark any other injury by clicking a bone, pin a CT or MRI to its body part, add notes, and save the whole body to a file.
+- The skeleton is a standard adult. Scans of different body parts carry no shared position, so distances between injuries are not measured.
+
 **CT and MRI tab**
 
 - Real scans with named parts: chest after an accident, heart and vessels, whole spine, head and neck. Also a brain MRI.
