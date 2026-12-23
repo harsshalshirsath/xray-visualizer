@@ -17,7 +17,8 @@ const FIXED = {
   hamate: ['Hamate', 'Hamate', 'Carpals, distal row', 'Wedge-shaped bone with a hook (hamulus) on the palm side.', 'Hook fractures come from bat, club or racquet grips and need a carpal tunnel view or CT.'],
   tibia: ['Tibia', 'Tibia', 'Lower leg', 'The shin bone, which carries most of the body weight between knee and ankle.', 'Close to the skin, so open fractures are common. Watch for compartment syndrome.'],
   fibula: ['Fibula', 'Fibula', 'Lower leg', 'Slender outer bone of the lower leg. Its lower end is the lateral malleolus.', 'With an ankle injury, look for a break high up near the knee (Maisonneuve). The common peroneal nerve winds round its neck.'],
-  femur: ['Femur', 'Femur', 'Thigh', 'The longest and strongest bone in the body.', 'A shaft fracture means a high-energy injury and serious blood loss. Always image the hip and knee as well.']
+  femur: ['Femur', 'Femur', 'Thigh', 'The longest and strongest bone in the body.', 'A shaft fracture means a high-energy injury and serious blood loss. Always image the hip and knee as well.'],
+  humerus: ['Humerus', 'Humerus', 'Upper arm', 'The upper arm bone, between shoulder and elbow.', 'With a shaft fracture, check the radial nerve, which runs close against the back of the shaft: can the wrist be lifted?']
 };
 
 export function boneInfo(key) {
@@ -75,7 +76,7 @@ export function describeBreak(key, bone, localLine, count, fr) {
 export function aoCode(key, seg) {
   const carp = { lunate: '71', scaphoid: '72', capitate: '73', hamate: '74', trapezium: '75', pisiform: '76', triquetrum: '76', trapezoid: '76' };
   if (carp[key]) return carp[key];
-  const long = { radius: '2R', ulna: '2U', tibia: '4', fibula: '4F', femur: '3' };
+  const long = { radius: '2R', ulna: '2U', tibia: '4', fibula: '4F', femur: '3', humerus: '1' };
   if (long[key]) return `${long[key]}${seg}`;
   const n = key[2];
   return key.startsWith('mc') ? `77.${n}.${seg}` : `78.${n}.${{ pp: 1, mp: n === '1' ? 1 : 2, dp: n === '1' ? 2 : 3 }[key.slice(0, 2)]}.${seg}`;

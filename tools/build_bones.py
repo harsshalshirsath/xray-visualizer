@@ -25,6 +25,7 @@ HAND = {
     "dp1": "FJ3198", "dp2": "FJ3193", "dp3": "FJ3196", "dp4": "FJ3197", "dp5": "FJ3194",
 }
 LEG = {"tibia": "FJ3387", "fibula": "FJ3366", "femur": "FJ3365", "patella": "FJ3381"}
+ARM = {"humerus": "FJ3368"}
 
 
 def load(fj):
@@ -184,6 +185,14 @@ for k in ("tibia", "fibula", "femur"):
     a = long_axis(m.vertices, np.array([0, 1.0, 0]))
     p, d = ends(m.vertices, a)
     add(k, "leg" if k != "femur" else "thigh", m, [np.round(p, 2).tolist(), np.round(d, 2).tolist()], a)
+    bones[k]["frame0"] = np.round(p, 2).tolist()
+
+# ---- upper arm --------------------------------------------------------------
+# Seen from the front with the palm forward, in the same frame as the leg. Kept last, so the other bones do not move in the file.
+for k, f in ARM.items():
+    m = load(f); m.apply_transform(L); m = refine(m, 2.0)
+    a = long_axis(m.vertices, np.array([0, 1.0, 0])); p, d = ends(m.vertices, a)
+    add(k, "upper", m, [np.round(p, 2).tolist(), np.round(d, 2).tolist()], a)
     bones[k]["frame0"] = np.round(p, 2).tolist()
 
 OUT.mkdir(parents=True, exist_ok=True)

@@ -12,7 +12,7 @@ import { ABOUT } from './about.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const PARTS = { hand: ['Hand and wrist', null], forearm: ['Forearm', ['radius', 'ulna']], leg: ['Lower leg', ['tibia', 'fibula']], thigh: ['Thigh', ['femur']], limb: ['Leg', ['femur', 'tibia', 'fibula']] };
+const PARTS = { hand: ['Hand and wrist', null], forearm: ['Forearm', ['radius', 'ulna']], leg: ['Lower leg', ['tibia', 'fibula']], thigh: ['Thigh', ['femur']], upper: ['Upper arm', ['humerus']], limb: ['Leg', ['femur', 'tibia', 'fibula']] };
 const S = { panel: 'bones', part: 'hand', fractures: [], active: 0, selected: null, placements: null, side: null, measure: [], person: { age: '', region: '', activity: '', smoker: false, diabetes: false, open: false } };
 
 const B = await loadBones();
@@ -197,6 +197,10 @@ async function processOne() {
     show('This is a hip film. Placing the thigh bone.'); let r = null; try { const { hipThigh } = await import('./leg.js'), { scout } = await import('./scout.js'); r = await within(hipThigh({ scout, view: f.v, joints: f.eye.joints, finds: f.breaks ?? [], run: search }), 120, 'The hip fit'); } catch (e) { console.error(e); } if (!live()) return;
     if (r?.good) { S.part = 'thigh'; Object.assign(S, { placements: r.placements, mirror: r.mirror, read: { votes, joints: f.eye.joints, hip: true, score: r.score, fit: r.fit } }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); if (live()) report(cut, false, false, r.weak || r.score < 1.5); return; }
   }
+  if (best === 'shoulder' && f.eye) {
+    show('This is a shoulder or upper arm film. Placing the upper arm bone.'); let r = null; try { const { upperArm } = await import('./arm.js'); r = await within(upperArm({ view: f.v, joints: f.eye.joints, bones: metaFor('upper'), run: search }), 120, 'The upper arm fit'); } catch (e) { console.error(e); } if (!live()) return;
+    if (r?.good) { S.part = 'upper'; Object.assign(S, { placements: r.placements, mirror: r.mirror, read: { votes, joints: f.eye.joints, shoulder: true, score: r.score, fit: r.fit } }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); if (live()) report(cut, false, false, r.weak); return; }
+  }
   if (PART_WORD[best]) return noMatch(best, votes, f.part.fine);
   // Direction of the limb, from the hand if there is one, else from the way up the film is.
   const L = f.hand?.landmarks, near = { spread: 0.6, angle: [Math.PI / 2, Math.PI, -Math.PI / 2, 0][f.part.turn] };
@@ -269,18 +273,20 @@ function findText() {
 }
 // The bone that fills most of the middle of a box, long bones only.
 function boneUnder(q) {
-  const n = {}, P = film.polys().filter(({ key }) => /^(radius|ulna|tibia|fibula|femur|mc|[pmd]p)/.test(key)), X = (q.x0 + q.x1) / 2, Y = (q.y0 + q.y1) / 2, W = (q.x1 - q.x0) * 0.35, H = (q.y1 - q.y0) * 0.35;
+  const n = {}, P = film.polys().filter(({ key }) => /^(radius|ulna|tibia|fibula|femur|humerus|mc|[pmd]p)/.test(key)), X = (q.x0 + q.x1) / 2, Y = (q.y0 + q.y1) / 2, W = (q.x1 - q.x0) * 0.35, H = (q.y1 - q.y0) * 0.35;
   for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) for (const { key, parts } of P) if (parts.some((p) => inside(p.rest, [X + W * i / 5, Y + H * j / 5]))) n[key] = (n[key] ?? 0) + 1;
   const [key, c] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] ?? []; return c >= 18 ? key : null;
 }
 // A break of the neck or the top of the thigh bone runs in ways that a cut across the shaft would show wrongly.
 function nearHip(q) { const b = metaFor().femur; return localLine(b, S.placements.femur, [[(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2]], S.film, S.mirror)[0][1] < b.bounds[0][1] + 100; }
+// The same for the head of the upper arm bone.
+function nearShoulder(q) { const b = metaFor().humerus; return localLine(b, S.placements.humerus, [[(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2]], S.film, S.mirror)[0][1] < b.bounds[0][1] + 45; }
 // Likely breaks are cut into the 3D bone, one for each bone. A sideways step seen in the shaft sets the place more exactly.
 async function cutFinds(step) {
   const token = S.token, out = []; showFilm('front');
   for (const q of (S.finds ?? []).filter((x) => x.sure >= 0.3).slice(0, 4)) {
     const g = 6 / S.film.mmPerPx, hit = step && step.at[0] > q.x0 - g && step.at[0] < q.x1 + g && step.at[1] > q.y0 - g && step.at[1] < q.y1 + g, key = hit ? step.bone : boneUnder(q);
-    if (!key || S.fractures.some((f) => f.bone === key) || (key === 'femur' && nearHip(q))) continue; const fr = await autoBreak({ bone: key, at: hit ? step.at : [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2], box: q }); if (S.token !== token) return []; if (fr) out.push(fr);
+    if (!key || S.fractures.some((f) => f.bone === key) || (key === 'femur' && nearHip(q)) || (key === 'humerus' && nearShoulder(q))) continue; const fr = await autoBreak({ bone: key, at: hit ? step.at : [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2], box: q }); if (S.token !== token) return []; if (fr) out.push(fr);
   }
   if (out.length) { S.active = 0; select(out[0].bone); S.panel = 'break'; setView('film'); ui(); } return out;
 }
@@ -299,10 +305,10 @@ async function autoBreak({ bone: key, at, box }) {
   sync(); rebuild([key]); if (S.broken[key]?.seams.length) return fr; S.fractures = S.fractures.filter((x) => x !== fr); S.active = 0; sync(); rebuild([key]); return null;
 }
 function report(cut, sure, weak = false, rough = false) {
-  const part = { hand: 'hand and wrist', forearm: 'forearm', leg: 'lower leg', thigh: S.read?.hip ? 'hip' : 'thigh', limb: 'leg' }[S.part], names = cut.map((f) => `the ${esc(boneInfo(f.bone).name.toLowerCase())}`).join(' and ');
+  const part = { hand: 'hand and wrist', forearm: 'forearm', leg: 'lower leg', thigh: S.read?.hip ? 'hip' : 'thigh', limb: 'leg', upper: 'shoulder or upper arm' }[S.part], names = cut.map((f) => `the ${esc(boneInfo(f.bone).name.toLowerCase())}`).join(' and ');
   if (weak) { say(`This was read as a <b>${part}</b>, but <b>the bones do not fit this film well</b>. Tap the ends of the bones to place them properly. ${findText()}`, [['Tap the ends', () => askEnds(S.part), true], ['Correct something', correct]], true); return; }
   const likely = S.finds?.filter((q) => q.sure >= 0.3).length ?? 0, rest = likely - cut.length;
-  const added = cut.length ? ` In 3D, ${names} ${cut.length > 1 ? 'are' : 'is'} ${cut.every((f) => f.read) ? 'cut along the break line the app read from the film. Check it against the film' : cut.some((f) => f.read) ? 'cut. Where the break line could not be read, the cut is straight across' : 'cut straight across, because the break line could not be read'}.${rest > 0 ? ` ${rest === 1 ? 'One other mark is' : `${rest} other marks are`} on the film only.` : ''}` : likely ? S.read?.hip ? ' It is not cut into the 3D bone, because the app cannot show breaks close to the hip joint correctly yet.' : ' It could not be matched to one long bone, so it is not in 3D.' : '', only = S.read?.hip ? ' Only the thigh bone is matched to the film. The pelvis is not in 3D.' : '';
+  const added = cut.length ? ` In 3D, ${names} ${cut.length > 1 ? 'are' : 'is'} ${cut.every((f) => f.read) ? 'cut along the break line the app read from the film. Check it against the film' : cut.some((f) => f.read) ? 'cut. Where the break line could not be read, the cut is straight across' : 'cut straight across, because the break line could not be read'}.${rest > 0 ? ` ${rest === 1 ? 'One other mark is' : `${rest} other marks are`} on the film only.` : ''}` : likely ? S.read?.hip ? ' It is not cut into the 3D bone, because the app cannot show breaks close to the hip joint correctly yet.' : S.read?.shoulder ? ' It is not cut into the 3D bone, because it is outside the shaft of the upper arm bone or too close to the shoulder joint.' : ' It could not be matched to one long bone, so it is not in 3D.' : '', only = S.read?.shoulder ? ' Only the upper arm bone is matched to the film. The collarbone and shoulder blade are not in 3D.' : S.read?.hip ? ' Only the thigh bone is matched to the film. The pelvis is not in 3D.' : '';
   say(`This was read as a <b>${part}</b>. ${findText()}${added}${only}${rough ? ' <b>The bones are placed roughly</b>, so their size and position can be off.' : ''}${sure ? '' : ' Check that this is the right body part and that the bone outlines follow the film.'}`, [...(cut.length ? [['See the break', () => { setView('break'); ui(); }, true], ['Show on whole body', toBody], ['Remove it from 3D', () => { const k = S.fractures.map((f) => f.bone); S.fractures = []; S.active = 0; sync(); rebuild(k); setView('film'); say(null); ui(); }]] : [['Mark a break', () => { say(null); startTrace(); }]]), ...(S.part === 'hand' ? SIDES() : []), ['Correct something', correct], ...backButton()], !sure);
 }
 function correct() {
@@ -312,7 +318,7 @@ function correct() {
 function noMatch(part, votes, fine) {
   const sure = votes[part], next = topOf(votes, Object.keys(votes).filter((k) => k !== part)), word = (k) => k === 'other' && fine ? FINE_WORD[topOf(fine, ['neck', 'spine', 'skull'])] : REGION_WORD[k];
   const to = part === 'chest' ? [['Open a named chest in 3D', async () => { await setTab('scan'); scan.open('chest'); }]] : [['Open the named skeleton in 3D', () => { setMode('advanced'); setTab('body'); }]];
-  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${word(part)}</b> film${sure < 0.6 && next ? `, or a ${word(next)} film` : ''}. ${findText()} The app cannot match this part to a film yet, so the 3D shows standard bones.`, [...to, ['It is another part', () => askPart(S.opened?.img, S.opened?.file)], ...backButton()], true); standard(part === 'other' ? topOf(fine ?? { skull: 1 }, ['neck', 'spine', 'skull']) : part); ui();
+  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${word(part)}</b> film${sure < 0.6 && next ? `, or a ${word(next)} film` : ''}. ${findText()} ${part === 'hip' || part === 'shoulder' ? 'The bones could not be matched to this film' : 'The app cannot match this part to a film yet'}, so the 3D shows standard bones.`, [...to, ['It is another part', () => askPart(S.opened?.img, S.opened?.file)], ...backButton()], true); standard(part === 'other' ? topOf(fine ?? { skull: 1 }, ['neck', 'spine', 'skull']) : part); ui();
 }
 
 // ---------- the Process buttons ----------
@@ -349,14 +355,14 @@ async function fitTheHand(hand, onProgress) {
   S.placements = r.placements; S.mirror = r.mirror; S.film.mmPerPx = S.spacing ?? r.mmPerPx; S.fitScore = r.score; afterPlace(r.score >= 0.92);
 }
 
-const ENDS = { forearm: ['elbow', 'wrist'], leg: ['knee', 'ankle'], thigh: ['hip', 'knee'] };
-const HINT = { radius: 'the bone on the thumb side, wide at the wrist', ulna: 'the bone on the little finger side, big at the elbow', tibia: 'the thick shin bone', fibula: 'the thin outer bone', femur: 'the thigh bone' };
+const ENDS = { forearm: ['elbow', 'wrist'], leg: ['knee', 'ankle'], thigh: ['hip', 'knee'], upper: ['shoulder', 'elbow'] };
+const HINT = { radius: 'the bone on the thumb side, wide at the wrist', ulna: 'the bone on the little finger side, big at the elbow', tibia: 'the thick shin bone', fibula: 'the thin outer bone', femur: 'the thigh bone', humerus: 'the upper arm bone' };
 const slim = (b) => ({ p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region });
 function askEnds(part, n = 0) {
   if (part === 'limb') part = 'leg';
   const keys = PARTS[part][1], k = keys[n >> 1]; S.part = part; S.placements = null; S.fractures = []; if (!n) { S.mirror = 1; preview(part); film.setMode('ends'); }
   guide(`These are standard bones, not matched to your film yet. <b>Tap ${n + 1} of ${keys.length * 2}</b> on the film to match them.`);
-  sync(); ui(); say(`<b>Tap ${n + 1} of ${keys.length * 2}.</b> Tap the middle of the <b>${ENDS[part][n % 2]} end of the ${k}</b>, ${HINT[k]}.`, [...(n ? [['Start again', () => askEnds(part)]] : []), ['Place by hand', () => manual(part)], ...(part === 'thigh' ? [] : [['Let the app guess', () => placeLong(part)]])]);
+  sync(); ui(); say(`<b>Tap ${n + 1} of ${keys.length * 2}.</b> Tap the middle of the <b>${ENDS[part][n % 2]} end of the ${k}</b>, ${HINT[k]}.`, [...(n ? [['Start again', () => askEnds(part)]] : []), ['Place by hand', () => manual(part)], ...(part === 'thigh' || part === 'upper' ? [] : [['Let the app guess', () => placeLong(part)]])]);
 }
 function onTap(taps) { const keys = PARTS[S.part][1]; if (taps.length < keys.length * 2) askEnds(S.part, taps.length); else placeLong(S.part, Object.fromEntries(keys.map((k, i) => [k, [taps[i * 2], taps[i * 2 + 1]]]))); }
 async function placeLong(part, taps) {
@@ -366,7 +372,7 @@ async function placeLong(part, taps) {
   Object.assign(S, { placements: r.placements, mirror: r.mirror, fractures: [], active: 0, selected: null, byHand: false }); legSide(); S.film.mmPerPx = S.spacing ?? r.mmPerPx; if (viewer.plane) { viewer.scene.remove(viewer.plane); viewer.plane = null; }
   film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui();
   const sure = !!taps, tap = ['Tap the ends again', () => askEnds(part)];
-  const read = limb() ? ` It reads as a <b>${S.hand === 'L' ? 'left' : 'right'} leg</b> filmed from the front. Check this against the marker.` : '';
+  const read = limb() ? ` It reads as a <b>${S.hand === 'L' ? 'left' : 'right'} ${S.part === 'upper' ? 'arm' : 'leg'}</b> filmed from the front. Check this against the marker.` : '';
   say((sure ? 'The bones are placed. Check that the outlines follow the film from end to end. If they do not, tap the ends again.' : 'This is a best guess and is often wrong on a displaced break. Check that both outlines follow the film and are the right way up. If they are off, tap the two ends.') + read, [...SIDES(), tap, ['Place by hand', () => manual(part)], ['Mark the break', () => { say(null); startTrace(); }, true]], !sure);
 }
 
@@ -377,7 +383,7 @@ function turnRound() {
 }
 // A leg is filmed from the front, so a mirrored bone means a left leg.
 function legSide() { if (limb()) S.hand = S.mirror < 0 ? 'L' : 'R'; }
-const SIDES = () => S.part === 'hand' || S.part === 'forearm' ? [['Right hand', () => hand('R')], ['Left hand', () => hand('L')]] : [['Right leg', () => hand('R')], ['Left leg', () => hand('L')]];
+const SIDES = () => S.part === 'hand' || S.part === 'forearm' ? [['Right hand', () => hand('R')], ['Left hand', () => hand('L')]] : S.part === 'upper' ? [['Right arm', () => hand('R')], ['Left arm', () => hand('L')]] : [['Right leg', () => hand('R')], ['Left leg', () => hand('L')]];
 
 function manual(part) {
   S.part = part; const m = metaFor(), W = S.film.width, H = S.film.height; S.mirror = 1; S.placements = {};
@@ -390,7 +396,7 @@ function manual(part) {
   }
   S.byHand = part !== 'hand'; if (S.byHand) turnRound(); legSide();
   setMode('advanced'); sync(); rebuild(); setView('film'); select(part === 'hand' ? 'mc3' : PARTS[part][1][0]); film.setMode('adjust'); ui();
-  say(part === 'hand' ? 'The hand was not found automatically. Pick a bone, then drag its blue dots onto the two ends of that bone on the film. The yellow dot sets the width.' : 'Drag the blue dots onto the two ends of each bone on the film. The yellow dot sets the width. A bone may run past the edge of the film.', [...(part === 'thigh' ? SIDES() : []), ['Done, mark the break', () => { say(null); startTrace(); }]]);
+  say(part === 'hand' ? 'The hand was not found automatically. Pick a bone, then drag its blue dots onto the two ends of that bone on the film. The yellow dot sets the width.' : 'Drag the blue dots onto the two ends of each bone on the film. The yellow dot sets the width. A bone may run past the edge of the film.', [...(part === 'thigh' || part === 'upper' ? SIDES() : []), ['Done, mark the break', () => { say(null); startTrace(); }]]);
 }
 
 function afterPlace(good) {
@@ -398,7 +404,7 @@ function afterPlace(good) {
   say(good ? 'All 29 bones are placed. Check the outlines, choose which hand it is, then draw along the break.' : 'The bones are placed, but some outlines do not sit well on this film. Check them, and drag any that are off with “Adjust a bone” in Advanced.',
     [['Right hand', () => hand('R')], ['Left hand', () => hand('L')], ['Mark the break', () => { say(null); startTrace(); }, true]], !good);
 }
-function hand(h) { S.hand = h; if (S.part === 'thigh' || S.part === 'limb') S.mirror = h === 'L' ? -1 : 1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
+function hand(h) { S.hand = h; if (['thigh', 'limb', 'upper'].includes(S.part)) S.mirror = h === 'L' ? -1 : 1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
 
 const workers = []; let wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
 function work(msg, onProgress, lane = 0) {
@@ -414,6 +420,8 @@ function startTrace() { showFilm('front'); film.setMode('trace'); say('Drag alon
 async function matchPiece(fr) {
   const key = fr.bone, b = metaFor()[key], p = S.placements[key], token = S.token, l = localLine(b, p, fr.line, S.film, S.mirror), cutAt = l.reduce((a, q) => a + q[1], 0) / l.length, img = { gray: S.gray, w: S.film.width, h: S.film.height };
   const r = await work({ job: 'settle', bone: slim(b), placement: { P: p.P, D: p.D, w: 1 }, mirror: S.mirror, mm: S.film.mmPerPx, cutAt, ...img }).catch(() => null);
+  // A piece that has moved a long way is found by a wider search, used only when it fits clearly better.
+  if (r?.far && r.far.s >= 0.9 && r.far.s > r.far.was + 0.4) Object.assign(r, { step: r.far.step, placement: r.far.placement });
   if (!r?.step || S.token !== token || !S.fractures.includes(fr)) return false;
   const a = placedAffine(b, { ...p, w: 1 }, S.film, S.mirror), k = basis(fr), { side, turn } = r.step, v = [side * a.a, side * a.d], u = [a.b, a.e], g = Math.tan(turn * Math.PI / 180), w = [u[0] + g * a.a, u[1] + g * a.d];
   S.placements[key] = r.placement; if (Math.abs(side) < 1.5 && Math.abs(turn) < 4) return false;
@@ -453,7 +461,7 @@ function onEdit(D, d, p) {
 }
 function basis(fr) { const a = filmToScene(S.film, fr.line[0]), b = filmToScene(S.film, fr.line.at(-1)), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], d = distalDir(S.placements[fr.bone]); let n = [-t[1], t[0]]; if (n[0] * d[0] + n[1] * d[1] < 0) n = [-n[0], -n[1]]; return { t, n, o: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; }
 
-const wristBreak = (fr) => fr?.bone === 'radius' && breakOf(fr).seg === 3, limb = () => ['leg', 'thigh', 'limb'].includes(S.part);
+const wristBreak = (fr) => fr?.bone === 'radius' && breakOf(fr).seg === 3, limb = () => ['leg', 'thigh', 'limb', 'upper'].includes(S.part);
 function measureShaft(fr) {
   const r = shaftStep(S.measure), s = (S.backRight ? 1 : -1) * (r.right ? 1 : -1) * (limb() ? -1 : 1), mm = S.side.spacing ?? S.film.mmPerPx * (S.side.sameScale ? 1 : S.film.height / S.side.height);
   fr.tilt = Math.round(s * r.turn); fr.depth = +(s * r.step * mm).toFixed(1); rebuild([fr.bone]);
@@ -538,7 +546,7 @@ function panel() {
     else {
       h += `<label class="field" style="margin-top:14px"><span>Pattern</span><select data-c="pattern">${[['', fr.auto ? 'Not read' : 'From the line'], ['transverse', 'Transverse'], ['oblique', 'Oblique'], ['spiral', 'Spiral'], ['multifragmentary (comminuted)', 'Comminuted'], ['avulsion', 'Avulsion'], ['greenstick', 'Greenstick'], ['impacted', 'Impacted']].map(([v, l]) => `<option value="${v}" ${v === (fr.pattern ?? '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label><h3>Seen on the front view</h3>${slider('across', 'Shift sideways', -40, 40, 0.5, fr.across, ' mm')}${slider('apart', 'Gap (+) or overlap (−)', -40, 40, 0.5, fr.apart, ' mm')}${slider('turn', 'Angle', -60, 60, 1, fr.turn, '°')}
       <h3>Needs a side view</h3><p class="soft">A front view cannot show these. ${S.side ? 'Open the side view and place four points to measure them.' : 'Add the side view, or leave them at zero.'}</p>
-      <div class="row"><label class="btn" for="side-file">${S.side ? 'Replace side view' : 'Add side view'}</label><input id="side-file" type="file" accept="image/*,.dcm" class="sr">${S.side ? '<button class="btn" data-a="measure">Measure on side view</button>' : ''}</div>${S.side && !wristBreak(fr) ? `<label class="field"><span>On the side view, the back of the ${limb() ? 'leg' : 'hand and arm'} is on the</span><select data-c="back"><option value="L" ${S.backRight ? '' : 'selected'}>left</option><option value="R" ${S.backRight ? 'selected' : ''}>right</option></select></label>` : ''}
+      <div class="row"><label class="btn" for="side-file">${S.side ? 'Replace side view' : 'Add side view'}</label><input id="side-file" type="file" accept="image/*,.dcm" class="sr">${S.side ? '<button class="btn" data-a="measure">Measure on side view</button>' : ''}</div>${S.side && !wristBreak(fr) ? `<label class="field"><span>On the side view, the back of the ${S.part === 'upper' ? 'arm' : limb() ? 'leg' : 'hand and arm'} is on the</span><select data-c="back"><option value="L" ${S.backRight ? '' : 'selected'}>left</option><option value="R" ${S.backRight ? 'selected' : ''}>right</option></select></label>` : ''}
       ${slider('depth', limb() ? 'Shift: back (−) to front (+)' : 'Shift: palm (−) to back (+)', -40, 40, 0.5, fr.depth, ' mm')}${slider('tilt', limb() ? 'Tilt: back (−) to front (+)' : 'Tilt: palm (−) to back (+)', -60, 60, 1, fr.tilt, '°')}${slider('slope', 'Slant of the break through the bone', -60, 60, 1, fr.slope, '°')}`;
       if (S.measure.length === 4 && wristBreak(fr)) { const t = Math.round(dorsalTilt(S.measure)); h += `<p class="note"><b>Joint surface tipped ${Math.abs(t)}° ${t > 0 ? 'towards the back of the hand' : 'towards the palm'}</b>Normal is about 11° towards the palm, so the loose piece has turned ${Math.abs(t + 11)}°.</p>`; }
       h += `${slider('open', 'Pull the pieces apart to look inside', 0, 30, 1, viewer.open, ' mm')}<label class="check"><input type="checkbox" data-c="seams" ${viewer.showSeams ? 'checked' : ''}>Outline the broken edges in red</label>`;
@@ -561,7 +569,7 @@ function panel() {
     h = `${slider('level', 'Brightness', -0.5, 0.5, 0.01, film.level, '')}${slider('width', 'Contrast', 0.4, 3, 0.05, film.width, '')}<p class="soft">Inverted, red and yellow, and even-brightness views are in the menu on the film. They change how the film looks, not what it holds.</p>${slider('xray', 'X-ray behind the 3D bones', 0, 1, 0.05, viewer.xray, '')}`;
     if (S.placements) h += `${S.part === 'hand' || S.part === 'forearm' ? `<div class="field"><span>Which hand</span><select data-c="hand"><option value="R" ${S.hand === 'R' ? 'selected' : ''}>Right</option><option value="L" ${S.hand === 'L' ? 'selected' : ''}>Left</option></select></div><p class="soft">One film cannot tell a right hand seen from behind from a left hand seen from the palm. Read the marker on the film.</p>` : ''}
       <p class="soft">Scale: ${S.film.mmPerPx.toFixed(3)} mm per pixel, ${S.spacing ? 'read from the DICOM file.' : 'estimated from average adult bone sizes.'}${S.fitScore ? ` Outline match: ${Math.min(100, Math.round(S.fitScore / 1.15 * 100))}%.` : ''}</p>
-      <div class="row">${S.part !== 'thigh' ? '<button class="btn" data-a="snap">Snap bone to film</button>' : ''}<button class="btn" data-a="flip">Mirror the bones</button></div><h3>Save</h3><div class="row"><button class="btn" data-a="png">3D picture</button><button class="btn" data-a="json">Case file</button><label class="btn" for="case-file">Open case file</label><input id="case-file" type="file" accept=".json" class="sr"></div>`;
+      <div class="row">${!['thigh', 'upper'].includes(S.part) ? '<button class="btn" data-a="snap">Snap bone to film</button>' : ''}<button class="btn" data-a="flip">Mirror the bones</button></div><h3>Save</h3><div class="row"><button class="btn" data-a="png">3D picture</button><button class="btn" data-a="json">Case file</button><label class="btn" for="case-file">Open case file</label><input id="case-file" type="file" accept=".json" class="sr"></div>`;
   }
   el.innerHTML = h; el.scrollTop = top;
 }
@@ -665,7 +673,7 @@ const dash = new Dashboard($('#dash'), () => {
       { kind: 'select', name: 'Colours', options: LOOKS, get: () => $('#look').value, set: setLook },
       { kind: 'range', name: 'Brightness', min: -0.5, max: 0.5, step: 0.01, get: () => film.level, set: (v) => { film.level = v; film.window(); } }, { kind: 'range', name: 'Contrast', min: 0.4, max: 3, step: 0.05, get: () => film.width, set: (v) => { film.width = v; film.window(); } },
       { kind: 'check', name: 'Bone outlines', ...toggle('#outlines', () => film.outlines) },
-      { kind: 'select', name: limb() ? 'Which leg' : 'Which hand', off: !has, options: [['R', 'Right'], ['L', 'Left']], get: () => S.hand, set: hand },
+      { kind: 'select', name: S.part === 'upper' ? 'Which arm' : limb() ? 'Which leg' : 'Which hand', off: !has, options: [['R', 'Right'], ['L', 'Left']], get: () => S.hand, set: hand },
       { kind: 'buttons', options: [['r', 'Reset picture']], run: () => { film.level = 0; film.width = 1; setLook(''); ui(); } }] },
     { name: 'Person, for healing time', rows: [
       { kind: 'number', name: 'Age', min: 0, max: 110, hint: 'Years', ...personal('age') },

@@ -103,6 +103,7 @@ function pose(bone, r0, X, mirror) {
 
 export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, ends = null, near = null } = {}) {
   // near: what is already known. angle and spread: direction from the body end to the far end.
+  // view: how much of the body the film can show corner to corner, smallest and largest, in mm.
   // far: where the far end lies, within reach bone mm. body and bodyReach: the same for the body end. mirror: which way round.
   const half = (bones[keys.at(-1)].bounds[1][1] - bones[keys.at(-1)].bounds[0][1]) / 2, turnOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const rel = relations(bones, keys);
@@ -132,7 +133,7 @@ export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, e
     const [a, b] = ends, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (const mirror of [1, -1]) for (const f of [0.95, 1, 1.05]) pool.push({ s: 1, mirror, X: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ang, L / total * f] });
   } else {
-    const scales = spacing ? [1 / spacing] : near?.close ? Array.from({ length: 15 }, (_, i) => 0.6 * diag / total * 1.13 ** i) : near?.scale ? [0.62, 0.7, 0.78, 0.87, 0.96, 1.06, 1.17, 1.3, 1.45].map((v) => near.scale * v) : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
+    const scales = spacing ? [1 / spacing] : near?.view ? Array.from({ length: 12 }, (_, i) => diag / near.view[1] * (near.view[1] / near.view[0]) ** (i / 11)) : near?.close ? Array.from({ length: 15 }, (_, i) => 0.6 * diag / total * 1.13 ** i) : near?.scale ? [0.62, 0.7, 0.78, 0.87, 0.96, 1.06, 1.17, 1.3, 1.45].map((v) => near.scale * v) : Array.from({ length: 11 }, (_, i) => 0.5 * diag / total * 1.09 ** i);
     scales.forEach((k, si) => {
       const px = total / 125, W = Math.max(24, Math.round(w / k / px)), H = Math.max(24, Math.round(h / k / px)), g = resize(gray, w, h, W, H), e = edgeMap(g, W, H, 1 / px, 1.5 * px), f = W / w, found = [];
       for (let t = 0; t < 60; t++) for (const mirror of [1, -1]) for (let [x0, y0, x1, y1] = area(t * 6 * rad, k, W, H, f), cy = y0; cy <= y1; cy += 3) for (let cx = x0; cx <= x1; cx += 3) { if (!fits([cx / f, cy / f, t * 6 * rad, k], mirror)) continue; const s = rough(e, [cx, cy, t * 6 * rad, k * f], mirror); if (s > 0.15) found.push({ s, X: [cx / f, cy / f, t * 6 * rad, k], mirror }); }
@@ -203,4 +204,24 @@ export function placeByTaps(bones, keys, taps, gray, w, h) {
 export function sideOf(bones, keys, at) {
   const [k1, k2] = keys, [a, b] = at[k1], c = at[k2][1], onFilm = (b[0] - a[0]) * -(c[1] - b[1]) + (b[1] - a[1]) * (c[0] - b[0]), far = (k) => bones[k].rest[1], near = bones[k1].rest[0], atRest = (far(k1)[0] - near[0]) * (far(k2)[1] - far(k1)[1]) - (far(k1)[1] - near[1]) * (far(k2)[0] - far(k1)[0]);
   return onFilm * atRest >= 0 ? 1 : -1;
+}
+
+// Looks for a loose piece that has moved further than settle can follow: a straight piece of shaft, as wide
+// as the bone above the cut, with a clear edge on both sides. Returns null unless it is clearly better
+// than the place settle found. r: what settle returned.
+export function seekPiece(bone, p, r, gray, w, h, mirror, mm, cutAt) {
+  const e = edgeMap(gray, w, h, 1 / mm, 0.8), f = frame(bone, p, mirror, mm), S = shape(bone), b = r.placement.bend, i0 = S.st.findIndex(([y]) => y > cutAt); if (i0 < 4 || S.st.length - i0 < 5) return null;
+  const up = S.st.slice(Math.max(0, i0 - 9), i0).map(([y], i) => [y, b.c[Math.max(0, i0 - 9) + i], b.w[Math.max(0, i0 - 9) + i]]), A = lineFit(up.map((q) => q[0]), up.map((q) => q[1])), wide = clamp(up.reduce((t, q) => t + q[2], 0) / up.length, 0.8, 1.25), c0 = A.at(cutAt);
+  const st = S.st.filter(([y]) => y > cutAt + 6 && y < Math.min(cutAt + 85, S.hi - 30)); if (st.length < 5) return null;
+  const lx = Math.hypot(f.ax, f.ay), nx = f.ax / lx, ny = f.ay / lx;
+  const rate = (side, turn, k) => {
+    const g = Math.tan(turn * rad), c = Math.cos(turn * rad), s = Math.sin(turn * rad), ly = Math.hypot(f.bx, f.by), vx = f.bx / ly, vy = f.by / ly; let t = 0, n = 0;
+    for (const [y, a, z] of st) { const mid = (a + z) / 2 + c0 + side + (y - cutAt) * g, half = (z - a) / 2 * wide * k / c, L = at(f, mid - half, y), R = at(f, mid + half, y), ux = nx * c - vx * s, uy = ny * c - vy * s, l = sample(e, L[0], L[1], -ux, -uy), q = sample(e, R[0], R[1], ux, uy); if (l === null || q === null) continue; n++; t += Math.min(l, q, 1.2) + 0.25 * Math.min(l + q, 2.4); }
+    return n < 4 ? -9 : t / n - 0.006 * Math.abs(side) - 0.004 * Math.abs(turn);
+  };
+  let best = { s: -9 }; for (let side = -32; side <= 32; side += 1.5) for (let turn = -45; turn <= 45; turn += 3) for (const k of [0.88, 1, 1.12]) { const s = rate(side, turn, k); if (s > best.s) best = { s, side, turn, k }; }
+  for (const d of [0.7, 0.35]) for (const a of [-1, 0, 1]) for (const t of [-1, 0, 1]) { const side = best.side + a * d, turn = best.turn + t * d * 2, s = rate(side, turn, best.k); if (s > best.s) best = { ...best, s, side, turn }; }
+  const old = r.step ?? { side: 0, turn: 0 }, was = Math.max(...[0.88, 1, 1.12].flatMap((k) => [-2, -1, 0, 1, 2].flatMap((a) => [-4, -2, 0, 2, 4].map((t) => rate(old.side + a, old.turn + t, k)))));
+  const bend = { ...b, c: b.c.map((v, i) => i < i0 ? v : +c0.toFixed(2)), w: b.w.map((v, i) => i < i0 ? v : +(wide * best.k).toFixed(3)) };
+  return { s: +best.s.toFixed(2), was: +was.toFixed(2), step: { y: cutAt, side: best.side, turn: best.turn }, placement: { ...r.placement, bend } };
 }

@@ -1,4 +1,4 @@
-import { placeByTaps, fitLong, settle, resize } from './longbones.js';
+import { placeByTaps, fitLong, settle, seekPiece, resize } from './longbones.js';
 import { fitHand, snapBones } from './register.js';
 // A displaced forearm break: the same sideways step, in the same place, clearly, in at least five of the six
 // best placements. On leg films this gave false alarms, so it is used only where the hand anchors the fit.
@@ -17,7 +17,7 @@ self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gr
       self.postMessage({ id, result: r }); return;
     }
     if (job === 'taps') { self.postMessage({ id, result: placeByTaps(bones, keys, taps, g, w, h) }); return; }
-    if (job === 'settle') { self.postMessage({ id, result: settle(bone, placement, g, w, h, mirror, mm, { cutAt, find: cutAt !== null }) }); return; }
+    if (job === 'settle') { const r = settle(bone, placement, g, w, h, mirror, mm, { cutAt, find: cutAt !== null }); if (cutAt !== null && cutAt !== undefined && r) r.far = seekPiece(bone, placement, r, g, w, h, mirror, mm, cutAt); self.postMessage({ id, result: r }); return; }
     const r = job === 'fit' ? fitHand(bones, template, landmarks, g, w, h, (p) => self.postMessage({ id, progress: p })) : snapBones(bones, template, state, g, w, h, keys, 2);
     self.postMessage({ id, result: r });
   } catch (e) { self.postMessage({ id, error: String(e) }); }
