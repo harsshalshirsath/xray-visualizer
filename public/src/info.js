@@ -18,7 +18,12 @@ const FIXED = {
   tibia: ['Tibia', 'Tibia', 'Lower leg', 'The shin bone, which carries most of the body weight between knee and ankle.', 'Close to the skin, so open fractures are common. Watch for compartment syndrome.'],
   fibula: ['Fibula', 'Fibula', 'Lower leg', 'Slender outer bone of the lower leg. Its lower end is the lateral malleolus.', 'With an ankle injury, look for a break high up near the knee (Maisonneuve). The common peroneal nerve winds round its neck.'],
   femur: ['Femur', 'Femur', 'Thigh', 'The longest and strongest bone in the body.', 'A shaft fracture means a high-energy injury and serious blood loss. Always image the hip and knee as well.'],
-  humerus: ['Humerus', 'Humerus', 'Upper arm', 'The upper arm bone, between shoulder and elbow.', 'With a shaft fracture, check the radial nerve, which runs close against the back of the shaft: can the wrist be lifted?']
+  humerus: ['Humerus', 'Humerus', 'Upper arm', 'The upper arm bone, between shoulder and elbow.', 'With a shaft fracture, check the radial nerve, which runs close against the back of the shaft: can the wrist be lifted?'],
+  scapula: ['Scapula (shoulder blade)', 'Scapula', 'Shoulder', 'Flat bone behind the ribs. Its socket holds the head of the upper arm bone.', 'It takes a strong force to break it, so look for broken ribs and a lung injury as well.'],
+  clavicle: ['Clavicle (collarbone)', 'Clavicle', 'Shoulder', 'The strut between the breastbone and the shoulder. One of the most often broken bones.', 'Most breaks are in the middle third. Check the skin over the break, and the nerves and blood vessels to the arm.'],
+  hipR: ['Hip bone', 'Hip bone', 'Pelvis', 'One half of the pelvis: ilium, ischium and pubis grown together. Its socket holds the head of the thigh bone.', 'The pelvis is a ring, so a break in one place often comes with a second one. Look at the other side, the front joint and the sacrum.'],
+  hipL: ['Hip bone, other side', 'Hip bone', 'Pelvis', 'The other half of the pelvis.', 'Compare both sides: the lines of the two sockets and openings should match.'],
+  sacrum: ['Sacrum', 'Sacrum', 'Pelvis', 'Five vertebrae grown together, wedged between the two hip bones.', 'Breaks here are easily missed because bowel gas lies over it. Compare the curved lines on both sides.']
 };
 
 const TOE = ['', 'big toe', 'second toe', 'third toe', 'fourth toe', 'little toe'];
@@ -61,7 +66,7 @@ export function boneInfo(key) {
   };
 }
 
-export const GROUPS = ['Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh', 'Tarsals', 'Metatarsals', 'Toes'];
+export const GROUPS = ['Shoulder', 'Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh', 'Pelvis', 'Tarsals', 'Metatarsals', 'Toes'];
 
 // ---------- where the break is ----------
 
@@ -100,7 +105,7 @@ export function aoCode(key, seg) {
   const carp = { lunate: '71', scaphoid: '72', capitate: '73', hamate: '74', trapezium: '75', pisiform: '76', triquetrum: '76', trapezoid: '76' };
   if (carp[key]) return carp[key]; const tars = { talus: '81', calcaneus: '82', navicular: '83', cuboid: '84', mcun: '85.1', icun: '85.2', lcun: '85.3' }; if (tars[key]) return tars[key];
   if (key.startsWith('mt')) return `87.${key[2]}.${seg}`; if (/^f[pmd]/.test(key)) return `88.${key[2]}.${{ p: 1, m: 2, d: key[2] === '1' ? 2 : 3 }[key[1]]}.${seg}`;
-  const long = { radius: '2R', ulna: '2U', tibia: '4', fibula: '4F', femur: '3', humerus: '1' };
+  const long = { radius: '2R', ulna: '2U', tibia: '4', fibula: '4F', femur: '3', humerus: '1', clavicle: '15.' };
   if (long[key]) return `${long[key]}${seg}`;
   const n = key[2];
   return key.startsWith('mc') ? `77.${n}.${seg}` : `78.${n}.${{ pp: 1, mp: n === '1' ? 1 : 2, dp: n === '1' ? 2 : 3 }[key.slice(0, 2)]}.${seg}`;

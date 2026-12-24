@@ -225,6 +225,92 @@ for k, m in foot.items():
         b = a.tobytes(); b += b"\0" * (-len(b) % 4); blobs.append(b); offset += len(b)
     print(f"{k:11s} {len(idx):6d} tris")
 
+# ---- shoulder girdle, pelvis, bent elbow ---------------------------------------
+# These bones keep their places in one frame each, seen from the front as the leg is (x to the body's right, y down,
+# z to the viewer), and are stored turned to several views. Besides the outer outline each view lists every edge
+# that an X-ray would graze ("c": x, y and the outward direction), such as the rim of the socket.
+def turn(a, b):
+    """a: degrees turned about the body's long axis; b: degrees tipped forward."""
+    a, b = np.radians(a), np.radians(b); ca, sa, cb, sb = np.cos(a), np.sin(a), np.cos(b), np.sin(b)
+    return np.array([[1, 0, 0], [0, cb, -sb], [0, sb, cb]]) @ np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]])
+
+
+def grazed(m, R, least=9.0, step=2.0):
+    v, n = m.vertices @ R.T, m.vertex_normals @ R.T
+    f = m.faces; z = n[:, 2]; segs = []
+    for i, j, k in f[(np.sign(z[f]).min(1) < 0) & (np.sign(z[f]).max(1) > 0)]:
+        q = []
+        for p, r in ((i, j), (j, k), (k, i)):
+            if (z[p] < 0) != (z[r] < 0):
+                t = z[p] / (z[p] - z[r]); q.append((min(p, r), max(p, r), v[p] + t * (v[r] - v[p]), n[p] + t * (n[r] - n[p])))
+        if len(q) == 2: segs.append(q)
+    at = {}
+    for s, q in enumerate(segs):
+        for e in q: at.setdefault(e[:2], []).append(s)
+    seen, out = set(), []
+    for s0 in range(len(segs)):
+        if s0 in seen: continue
+        group, stack = [], [s0]; seen.add(s0)
+        while stack:
+            s = stack.pop(); group.append(s)
+            for e in segs[s]:
+                for o in at[e[:2]]:
+                    if o not in seen: seen.add(o); stack.append(o)
+        size = sum(np.linalg.norm(segs[s][0][2][:2] - segs[s][1][2][:2]) for s in group)
+        if size < least: continue
+        kept = []
+        for s in group:
+            p = (segs[s][0][2] + segs[s][1][2])[:2] / 2; u = (segs[s][0][3] + segs[s][1][3])[:2]; l = np.linalg.norm(u)
+            if l < 1e-6 or any(abs(p[0] - q[0]) + abs(p[1] - q[1]) < step for q in kept): continue
+            kept.append((p[0], p[1], u[0] / l, u[1] / l))
+        out += kept
+    return [round(float(x), 2) for q in out for x in q]
+
+
+def sphere(v):
+    A = np.c_[2 * v, np.ones(len(v))]; c = np.linalg.lstsq(A, (v ** 2).sum(1), rcond=None)[0]
+    return c[:3], float(np.sqrt(c[3] + c[:3] @ c[:3]))
+
+
+def ball(v, guess, r0=24.0):
+    """Centre and radius of the round head of a bone, near a guessed centre."""
+    c, r = np.array(guess, float), r0
+    for _ in range(30):
+        d = np.linalg.norm(v - c, axis=1); q = v[np.abs(d - r) < 2.0]; c, r = sphere(q)
+    return c, r
+
+
+def add_group(region, files, origin, views, joint, target=2.6):
+    global offset
+    for k, fj in files.items():
+        m = load(fj); m.apply_transform(L); m.apply_translation(-origin); m = refine(m, target)
+        pos = np.round(m.vertices * 100).astype("<i2"); nor = np.round(m.vertex_normals * 32767).astype("<i2"); idx = m.faces.astype("<u2"); V = {}
+        for a, b in views:
+            R = turn(a, b); q = m.vertices @ R.T; p, d = ends(q, np.array([0, 1.0, 0]))
+            V[f"{a},{b}"] = {"p": [round(p[0], 2), round(q[:, 1].min(), 2)], "d": [round(d[0], 2), round(q[:, 1].max(), 2)], "bounds": [q.min(0).round(2).tolist(), q.max(0).round(2).tolist()], "outline": np.round(outline(q, m.faces), 1).tolist(), "c": grazed(m, R), "at": np.round(R @ (joint - origin), 2).tolist()}
+        first = {q: x for q, x in V[f"{views[0][0]},{views[0][1]}"].items() if q not in ("c", "at")}
+        bones[k] = {"region": region, "v": len(pos), "t": len(idx), "o": offset, "rest": [[0, 0, 0], [0, 0, 0]], **first, "views": V}
+        for a in (pos, nor, idx):
+            b = a.tobytes(); b += b"\0" * (-len(b) % 4); blobs.append(b); offset += len(b)
+        print(f"{k:11s} {len(idx):6d} tris, edges {[len(x['c']) // 4 for x in V.values()]}")
+
+
+hum = load(ARM["humerus"]); hum.apply_transform(L); hv = hum.vertices
+top = hv[hv[:, 1] < hv[:, 1].min() + 45]
+head, r = ball(hv, [top[:, 0].min() + 24, top[:, 1].min() + 24, top[:, 2].mean()]); print("humeral head", head.round(1), "radius", round(r, 1))
+add_group("girdle", {"scapula": "FJ3384", "clavicle": "FJ3362"}, head, [(a, b) for a in (0, 15, 30, 45, -15) for b in (0, 15)], head)
+hips = [load(f) for f in ("FJ3152", "FJ3288")]
+for m in hips: m.apply_transform(L)
+fem = load(LEG["femur"]); fem.apply_transform(L); fv = fem.vertices; top = fv[fv[:, 1] < fv[:, 1].min() + 48]
+hip, r = ball(top, [top[:, 0].min() + 24, top[:, 1].min() + 24, top[top[:, 0] < top[:, 0].min() + 30][:, 2].mean()]); print("femoral head", hip.round(1), "radius", round(r, 1))
+mid = (hips[0].bounds.mean(0) + hips[1].bounds.mean(0)) / 2
+add_group("pelvis", {"hipR": "FJ3152", "hipL": "FJ3288", "sacrum": "FJ3393"}, mid, [(0, b) for b in (0, -20, -10, 10, 20)] + [(a, b) for a in (-15, 15) for b in (0, -10)], hip)
+
+# The round heads of the upper arm and thigh bone, in each bone's own frame: they tie the bones of a joint together.
+for k in ("humerus", "femur"):
+    i = list(bones).index(k); v = np.frombuffer(blobs[3 * i][:bones[k]["v"] * 6], "<i2").reshape(-1, 3) / 100; t = v[v[:, 1] < v[:, 1].min() + 48]
+    c, r = ball(t, [t[:, 0].min() + 24, t[:, 1].min() + 24, t[t[:, 0] < t[:, 0].min() + 30][:, 2].mean()]); bones[k]["head"] = [round(float(x), 2) for x in (*c, r)]; print(k, "head", bones[k]["head"])
+
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "bones.bin").write_bytes(b"".join(blobs))
 (OUT / "bones.json").write_text(json.dumps(bones, separators=(",", ":")))

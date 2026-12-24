@@ -79,7 +79,7 @@ def label(raw):
         g = {"hand": "hand and wrist", "arm": "shoulder and arm", "leg": "leg", "foot": "foot and ankle"}[simple[base]]
         nice = {"triquetral": "triquetrum", "navicular bone of foot": "navicular", "sesamoid bone of foot": "sesamoid bone of the foot"}.get(base, base.removesuffix(" bone"))
         extra = {"clavicle": " (collarbone)", "scapula": " (shoulder blade)", "femur": " (thigh bone)", "tibia": " (shin bone)", "patella": " (kneecap)", "calcaneus": " (heel bone)"}.get(base, "")
-        key = nice if simple[base] == "hand" or base in ("radius", "ulna", "humerus", "femur", "tibia", "fibula") else FOOT.get(base)
+        key = nice if simple[base] == "hand" or base in ("radius", "ulna", "clavicle", "humerus", "femur", "tibia", "fibula") else FOOT.get(base)
         return f"{word} {nice}{extra}", f"{word} {g}", nice.capitalize(), key, side
     if base == "hip bone": return f"{word} hip bone", "Pelvis", "Hip bone", None, side
     if base == "sacrum": return "Sacrum", "Pelvis", "Sacrum", None, ""
