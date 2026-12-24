@@ -99,7 +99,7 @@ fieldset { border: 0; padding: 0; margin-top: 24px; display: grid; grid-template
 
 /* standards */
 .standards { padding-block: 144px; } .group { margin-top: 56px; padding-bottom: 12px; }
-.rows li { display: grid; grid-template-columns: 4fr 6fr 3fr; gap: 32px; padding-block: 20px; border-top: 1px solid var(--line); } .rows a { font-weight: 500; text-decoration-color: #a9b5bd; text-underline-offset: 4px; justify-self: start; } .rows a:hover { text-decoration-color: currentColor; } .rows p { color: var(--ink-2); } .rows span { color: var(--ink-3); } .rows .on { color: #1f6a45; font-weight: 500; }
+.rows li { display: grid; grid-template-columns: 4fr 6fr 3fr; gap: 32px; padding-block: 20px; border-top: 1px solid var(--line); } .rows a { font-weight: 500; text-decoration-color: #a9b5bd; text-underline-offset: 4px; justify-self: start; } .rows a:hover { text-decoration-color: currentColor; } .rows p { color: var(--ink-2); } .rows li > span { color: var(--ink-3); } .rows li > .on { color: #1f6a45; font-weight: 500; }
 
 /* limits and end */
 .limits { padding-bottom: 144px; } .limits-grid { display: grid; grid-template-columns: 5fr 7fr; gap: 80px; } .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 48px; } .cols p { margin-top: 8px; color: var(--ink-2); }
