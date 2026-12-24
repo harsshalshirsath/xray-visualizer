@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="body.css">
 <link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="guide.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 <script>
 // Lets the CT part finder use several cores (see sw.js). Needs one reload on the first visit, done only before anything is opened.
@@ -29,6 +30,7 @@ addEventListener('change', (e) => { if (e.target.id === 'file' && !window.xv && 
   <nav aria-label="Views"><button type="button" data-tab-to="xray" aria-pressed="true">X-ray</button><button type="button" data-tab-to="scan" aria-pressed="false">CT and MRI</button><button type="button" class="adv" data-tab-to="body" aria-pressed="false">Whole body</button></nav>
   <div class="grow"></div>
   <label class="btn primary" for="file" title="X-ray, CT, MRI, cone beam CT, printed films or PDF">Upload any scan</label><input id="file" type="file" multiple class="sr">
+  <button type="button" class="btn" id="talk" aria-expanded="false" aria-controls="talk-panel" hidden>Ask the guide</button>
   <button type="button" class="link" id="settings" aria-expanded="false" aria-controls="dash">Settings</button>
   <button type="button" class="link" id="about">About and limits</button>
   <div class="seg" role="group" aria-label="Level of detail"><button type="button" data-mode-to="basic">Basic</button><button type="button" data-mode-to="advanced">Advanced</button></div>
@@ -79,6 +81,8 @@ addEventListener('change', (e) => { if (e.target.id === 'file' && !window.xv && 
 <aside id="dash" aria-label="Settings" hidden></aside>
 
 <main id="body-map" hidden></main>
+
+<aside id="talk-panel" aria-label="Guide" hidden></aside>
 
 <div id="drop" hidden>Drop any scan to open it</div>
 <dialog id="dlg"><form method="dialog"><button class="x" aria-label="Close">Close</button></form><div id="dlg-body"></div></dialog>
