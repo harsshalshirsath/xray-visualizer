@@ -225,19 +225,19 @@ async function processOne() {
   const views = O.views.map((v) => { const q = { v, hand: null, found: within(findBreaks(v), 120, 'The break finder').catch((e) => { console.error(e); return null; }) }; return q; });
   try { await Promise.all(views.map(async (q) => Object.assign(q, await readPart(q.v)))); if (!live()) return; } catch (e) { console.error(e); if (live()) say('The X-ray reader did not answer, so this X-ray was not read. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
   const readHand = async (q, i) => { if (q.asked) return; q.asked = true; try { const { findHand } = await import('./landmarks.js'), hand = await within(findHand(q.v.gray, q.v.width, q.v.height, prog(0.3 + i * 0.1, 0.4 + i * 0.1)), 120, 'The hand finder'); q.hand = hand?.votes < 8 ? null : hand; } catch (e) { console.error(e); } };
-  // One picture cut in two must show the same part twice. If not, it was one film after all.
-  if (O.cut && views.length > 1 && views[0].part.part !== views[1].part.part) { for (const [i, q] of views.entries()) await readHand(q, i); if (!live()) return; if (!views.every((q) => q.hand)) { S.opened = { ...O, cut: null, views: [O.img] }; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; return processOne(); } }
-  const votes = {}; for (const q of views) for (const [k, p] of Object.entries(q.part.all)) votes[k] = (votes[k] ?? 0) + p / views.length;
-  // Two unsure halves with no joint in sight: the whole picture often tells more.
-  if (O.cut && views.length > 1 && Math.max(...Object.values(votes)) < 0.8 && views.every((q) => q.part.all && !q.eye?.joints.some((j) => j.sure >= 0.3 && (LIMB_JOINTS[q.part.part] ?? [j.joint]).includes(j.joint)))) {
+  // A half that is not clearly read is taken for the part that the whole picture shows. Its joints and bones are then read as that part.
+  if (O.cut && views.length > 1 && views.some((q) => q.part.all && q.part.sure < 0.8)) {
     try {
-      const { part: w, eye } = await readPart(O.img), other = topOf({ ...votes }) !== w.part; if (!live()) return;
-      if (w.all && (w.sure >= 0.8 || (w.sure >= 0.6 && eye.joints[0]?.sure >= 0.8))) {
-        Object.assign(votes, w.all); if (other && REGIONS.includes(w.part)) { known.region = w.part; show('Reading both views again as the same part.'); for (const q of views) { q.found = within(findBreaks(q.v, w.part), 120, 'The break finder').catch((e) => { console.error(e); return null; }); Object.assign(q, await readPart(q.v)); } }
-        for (const q of views) Object.assign(q.part, { all: w.all, part: w.part, sure: w.sure, fine: w.fine });
+      const { part: w } = await readPart(O.img), weak = views.filter((q) => q.part.sure < 0.8), wrong = weak.filter((q) => q.part.part !== w.part); if (!live()) return;
+      if (w.all && REGIONS.includes(w.part)) {
+        if (wrong.length && views.every((q) => weak.includes(q) || q.part.part === w.part)) { known.region = w.part; for (const q of wrong) { q.found = within(findBreaks(q.v, w.part), 120, 'The break finder').catch((e) => { console.error(e); return null; }); Object.assign(q, await readPart(q.v)); } }
+        for (const q of weak) Object.assign(q.part, { all: w.all, part: w.part, sure: w.sure, fine: w.fine });
       }
     } catch (e) { console.error(e); } if (!live()) return;
   }
+  // One picture cut in two must show the same part twice. If not, it was one film after all.
+  if (O.cut && views.length > 1 && views[0].part.part !== views[1].part.part) { for (const [i, q] of views.entries()) await readHand(q, i); if (!live()) return; if (!views.every((q) => q.hand)) { S.opened = { ...O, cut: null, views: [O.img] }; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; return processOne(); } }
+  const votes = {}; for (const q of views) for (const [k, p] of Object.entries(q.part.all)) votes[k] = (votes[k] ?? 0) + p / views.length;
   let best = topOf({ ...votes }); S.partSure = votes[best];
   // The broken bones can show that the part was read wrongly. The joints of the right part are then looked for.
   if (REGIONS.includes(best)) {
@@ -318,7 +318,7 @@ async function processOne() {
       if (r.placements.femur) { const { scout } = await import('./scout.js'); S.read.view = await within(legView(scout, f.v, f.eye), 40, 'The view reader').catch(() => 'unsure'); if (!live()) return; }
       S.part = r.placements.femur ? 'limb' : 'leg'; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; if (S.read.view === 'front') seatKneecap(true); film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = [...await slidThigh(), ...await cutFinds()]; const sure = !weak && r.score >= 1.35 && r.low >= 1.1; if (live()) report(cut, sure, false, !sure); return;
     }
-    await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), low = !saw('knee') && (saw('ankle') || fine.foot > fine.leg); noFit(saw('knee') ? 'a knee' : low ? 'an ankle or foot' : 'a leg', 'leg', low ? 'foot' : 'leg'); return;
+    await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), knee = saw('knee') && !foot, low = !knee && (foot || saw('ankle') || fine.foot > fine.leg); noFit(knee ? 'a knee' : low ? 'an ankle or foot' : 'a leg', 'leg', low ? 'foot' : 'leg'); return;
   }
   // A bent elbow from the side: the joint is a hinge, so all three bones are placed about it.
   if (!L && f.eye && f.eye.view === 'side') {

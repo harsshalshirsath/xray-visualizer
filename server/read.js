@@ -14,7 +14,7 @@ const PARTS = ['hand', 'elbow', 'shoulder', 'foot', 'leg', 'hip', 'chest', 'neck
 // To swap a model, replace its file. The square input size is read from the model itself.
 // BREAK_MIN is the lowest confidence that is reported, and can be set on the host.
 const LEAST = Number(process.env.BREAK_MIN) || 0.15;
-const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), 'scout-v3': new URL('./models/scout-v3.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url), shattered: new URL('./models/shattered.onnx', import.meta.url) }, ready = {};
+const FILES = { 'scout-v5': new URL('./models/scout-v5.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url), shattered: new URL('./models/shattered.onnx', import.meta.url) }, ready = {};
 const model = (name) => (ready[name] ??= readFile(FILES[name]).then((b) => InferenceSession.create(b, { intraOpNumThreads: 1 })).catch((e) => { delete ready[name]; throw e; }));
 
 // Shrinks by averaging whole areas, enlarges with straight lines between pixels.
@@ -40,9 +40,7 @@ function prepare(gray, w, h, Z = 320) {
 // Joints come back in film pixels, strongest first. Those under 0.3 are weak hints only.
 // as: the body part when it is already known, so that its joints are looked for.
 export async function readPart(gray, w, h, th = 0.15, as = null) {
-  const s = await model('scout-v3'), { d, box: [ox, oy, sw, sh] } = prepare(gray, w, h), image = new Tensor('float32', d, [1, 3, Z, Z]), top = (a) => a.indexOf(Math.max(...a)); let out = await s.run({ image });
-  // The newer reader knows close-ups of fingers and toes, but takes some upper arms for elbows. There the older one decides, if it is sure.
-  if (!as && ['arm', 'shoulder'].includes(REGION[top([...out.region.data])])) { const old = await (await model('scout-v2')).run({ image }); if (old.region.data[REGION.indexOf('shoulder')] >= 0.9) out = { ...out, region: old.region, part: old.part }; }
+  const s = await model('scout-v5'), { d, box: [ox, oy, sw, sh] } = prepare(gray, w, h), image = new Tensor('float32', d, [1, 3, Z, Z]), top = (a) => a.indexOf(Math.max(...a)), out = await s.run({ image });
   const m = out.joints.data, R = [...out.region.data], V = [...out.view.data], region = REGION.includes(as) ? as : REGION[top(R)], all = [], kept = [];
   JOINTS.forEach((joint, c) => {
     if (!ALLOW[region].includes(joint)) return; const val = (y, x) => m[(c * G + y) * G + x];
