@@ -2,8 +2,9 @@
 //   GET  ?want=status           which parts are set up
 //   GET  ?want=notes            every correction, for the owner
 //   POST { do: 'ask' }          a question, answered by the language model from the facts on the page
-//   POST { do: 'note' }         a correction, kept until the owner has checked it
-//   POST { do: 'decide' }       the owner approves, rejects or rewords a correction
+//   POST { do: 'note' }         the owner corrects an answer or an X-ray reading, or confirms a reading
+//   POST { do: 'decide' }       the owner approves, rejects or rewords one that was saved
+// Everyone else can only ask.
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chat, ready, sql } from '../server/cloud.js';
 
@@ -79,11 +80,11 @@ async function ask(b) {
 }
 
 const KINDS = ['answer', 'film'], STATES = ['new', 'approved', 'rejected'];
-async function note(b, owner) {
+async function note(b) {
   const text = cut(b.text, 600), kind = KINDS.includes(b.kind) ? b.kind : 'answer'; if (text.length < 3) return answer({ error: 'Write what should be corrected.' }, 400);
   let about = b.about && typeof b.about === 'object' ? JSON.stringify(b.about) : '{}'; if (about.length > 9000) return answer({ error: 'That is too long.' }, 400);
-  const r = await sql("INSERT INTO notes (at, status, kind, text, about) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM notes WHERE status = 'new') < 500", new Date().toISOString(), owner ? 'approved' : 'new', kind, text, about);
-  if (!r.changes) return answer({ error: 'The list of corrections is full right now. Please try again another day.' }, 503); if (owner) taught.at = 0; return answer({ saved: true, approved: owner });
+  const r = await sql("INSERT INTO notes (at, status, kind, text, about) SELECT ?, 'approved', ?, ?, ? WHERE (SELECT COUNT(*) FROM notes) < 20000", new Date().toISOString(), kind, text, about);
+  if (!r.changes) return answer({ error: 'The list is full.' }, 503); taught.at = 0; return answer({ saved: true });
 }
 async function decide(b) {
   if (!Number.isInteger(b.id) || !STATES.includes(b.status)) return answer({ error: 'Bad request.' }, 400); const text = cut(b.text, 600); if (text.length < 3) return answer({ error: 'The text is empty.' }, 400);
@@ -103,7 +104,7 @@ export async function POST(request) {
   if (!ours(request)) return answer({ error: 'Not allowed.' }, 403); if (Number(request.headers.get('content-length')) > 40000) return answer({ error: 'That is too long.' }, 413);
   let b; try { b = JSON.parse(await request.text()); } catch { b = null; } if (!b || typeof b !== 'object') return answer({ error: 'Bad request.' }, 400);
   if (!['ask', 'note', 'decide'].includes(b.do)) return answer({ error: 'Bad request.' }, 400); if (!ready || (b.do !== 'ask' && !OWNER)) return answer({ error: 'This part of the guide is not set up yet.' }, 503);
-  const key = request.headers.has('x-owner-key'); if ((key || b.do === 'decide') && tooMany(request, 'owner', 60)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); let owner; try { owner = key && await isOwner(request); } catch (e) { return failed(e); }
-  if (b.do === 'decide' && !owner) return answer({ error: 'That key is not right.' }, 401); if (!owner && tooMany(request, b.do, b.do === 'ask' ? 12 : 4)) return answer({ error: 'That was a lot at once. Please wait a minute.' }, 429);
-  try { return await (b.do === 'ask' ? ask(b) : b.do === 'note' ? note(b, owner) : decide(b)); } catch (e) { return failed(e); }
+  if (b.do !== 'ask' && tooMany(request, 'owner', 60)) return answer({ error: 'Too many tries. Wait a minute.' }, 429);
+  if (b.do === 'ask' && tooMany(request, 'ask', 12)) return answer({ error: 'That was a lot at once. Please wait a minute.' }, 429);
+  try { if (b.do === 'ask') return await ask(b); if (!request.headers.has('x-owner-key') || !await isOwner(request)) return answer({ error: 'Only the owner of this website can do that. Sign in as admin first.' }, 401); return await (b.do === 'note' ? note(b) : decide(b)); } catch (e) { return failed(e); }
 }

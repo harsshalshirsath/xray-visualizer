@@ -25,6 +25,11 @@ test('own injuries and emergencies are not answered by the model', () => {
   for (const t of ['what is wrong on this x-ray', 'why is this fracture hard to heal']) assert.notEqual(understand(t, hand).ask, 'own', t);
 });
 test('corrections', () => { for (const t of ["that's wrong, it is the ulna", 'Correction: this is a left hand', 'remember that the scaphoid heals slowly']) assert.equal(understand(t, hand).ask, 'correct', t); });
+test('confirming a reading', () => {
+  for (const t of ['You guessed it right', 'there was a fracture and you guessed it right', 'you are right', "you're correct", 'you got it right', 'the reading is right']) assert.equal(understand(t, hand).ask, 'confirm', t);
+  for (const t of ['you missed a break', 'you got it wrong']) assert.equal(understand(t, hand).ask, 'correct', t);
+  for (const t of ['are you right about the break', 'are you right handed', 'how do you find the right bone', 'can you show the right side']) assert.notEqual(understand(t, hand).ask, 'confirm', t);
+});
 test('parts by everyday names, sides and part of a name', () => {
   for (const [said, L, name] of [['show the left femur', body, /^Left femur/], ['where is the shin bone', body, /^Right tibia/], ['show the heel bone', body, /calcaneus/i], ['the collarbone', body, /clavicle/], ['show rib 7', body, /rib 7$/], ['show left rib 1', body, /^Left rib 1$/], ['C2', body, /^C2/], ['mitral valve', heart, /mitral/], ['left ventricle', heart, /^Cavity of left ventricle/], ['aorta', chest, /^Aorta$/], ['show the heart', chest, /^Heart$/], ['hippocampus', brain, /hippocampus/], ['thumb', hand, /thumb/], ['fifth metacarpal', hand, /^5th/]]) assert.match(findPart(said, L)?.name ?? 'nothing', name, said);
   for (const t of ['what is the weather', 'turn left', 'hello there']) assert.equal(findPart(t, body), null, t);

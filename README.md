@@ -54,7 +54,7 @@ Then open http://localhost:8765. It needs Node.js 22.
 - Commands such as "turn it left", "show the ulna", "only the scaphoid", "show me the break" or "open the heart" are understood on the device, without AI.
 - Questions go to a language model, with the facts on the page as text. X-rays and scans are never sent. Without the model, the guide answers from the app's own facts.
 - It does not look for breaks, and it does not advise on a visitor's own injury.
-- *Correct this* sends a correction. Nothing is used until the owner approves it on `/teach/`. Approved answers become part of the guide's instructions. Approved X-ray corrections can be downloaded for a later training round: they hold the marks and a fingerprint of the file, not the picture, so the owner needs the same film.
+- Only the admin can teach it. Sign in on `/teach/`; the guide then shows *Correct this* under an answer, and *Reading is right* or *Reading is wrong* on an X-ray that was read. Visitors can only ask, and the server refuses anything else. Corrected answers become part of the guide's instructions. X-ray readings are downloaded on `/teach/` for a later training round: they hold a verdict (`right`, `missed`, `false`, `place`, `bones`), the marks, the break lines and a fingerprint of the file, not the picture, so the owner needs the same film.
 
 To switch on the AI and the corrections, set these in Vercel (Settings, Environment Variables) and deploy again:
 
