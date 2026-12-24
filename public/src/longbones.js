@@ -104,6 +104,7 @@ function pose(bone, r0, X, mirror) {
 export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, ends = null, near = null } = {}) {
   // near: what is already known. angle and spread: direction from the body end to the far end.
   // view: how much of the body the film can show corner to corner, smallest and largest, in mm.
+  // breaks: [x, y, reach in mm] of breaks seen in these bones. Each must lie on one of the shafts.
   // far: where the far end lies, within reach bone mm. body and bodyReach: the same for the body end. mirror: which way round.
   const half = (bones[keys.at(-1)].bounds[1][1] - bones[keys.at(-1)].bounds[0][1]) / 2, turnOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const rel = relations(bones, keys);
@@ -113,6 +114,7 @@ export function fitLong(bones, keys, gray, w, h, { spacing = null, onProgress, e
   const head = (() => { const e = (keys.includes('tibia') ? ['tibia'] : keys).map((k) => { const r = rel[k], h = (bones[k].bounds[1][1] - bones[k].bounds[0][1]) / 2; return [r.y - h, r.x + Math.sin(r.a) * h]; }); return [0, 1].map((i) => e.reduce((t, q) => t + q[i], 0) / e.length); })();
   const tip = (X, mirror) => { const u = [Math.cos(X[2]), Math.sin(X[2])], l = half + (near.inset ?? 0), q = beside1 * mirror; return [X[0] + (u[0] * l - u[1] * q) * X[3], X[1] + (u[1] * l + u[0] * q) * X[3]]; };
   const fits = (X, mirror) => { if (!near) return true; if (near.mirror && near.mirror !== mirror || turnOff(X[2], near.angle) > near.spread) return false; if (near.body) { const c = Math.cos(X[2]), z = Math.sin(X[2]), [l, v] = head, q = [X[0] + (c * l - z * v * mirror) * X[3], X[1] + (z * l + c * v * mirror) * X[3]]; if (Math.hypot(q[0] - near.body[0], q[1] - near.body[1]) >= near.bodyReach * X[3]) return false; }
+    if (near.breaks && !near.breaks.every((q) => keys.some((k) => { const f = pose(bones[k], rel[k], X, mirror), m = X[3] ** 2, dx = q[0] - f.tx, dy = q[1] - f.ty, x = (dx * f.ax + dy * f.ay) / m, y = (dx * f.bx + dy * f.by) / m, [lo, hi] = [0, 1].map((i) => bones[k].bounds[i][1]); return Math.abs(x) < q[2] && y > lo && y < hi; }))) return false;
     if (!near.far) return true; const t = tip(X, mirror); return Math.hypot(t[0] - near.far[0], t[1] - near.far[1]) < near.reach * X[3]; };
   const total = Math.max(...keys.map((k) => bones[k].bounds[1][1] - bones[k].bounds[0][1])), diag = Math.hypot(w, h);
   const segs = Object.fromEntries(keys.map((k) => { const o = bones[k].outline, out = []; for (let i = 1; i < o.length; i += 2) { const a = o[i - 1], b = o[i], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; out.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ey / l, -ex / l]); } return [k, out]; }));
@@ -224,4 +226,37 @@ export function seekPiece(bone, p, r, gray, w, h, mirror, mm, cutAt) {
   const old = r.step ?? { side: 0, turn: 0 }, was = Math.max(...[0.88, 1, 1.12].flatMap((k) => [-2, -1, 0, 1, 2].flatMap((a) => [-4, -2, 0, 2, 4].map((t) => rate(old.side + a, old.turn + t, k)))));
   const bend = { ...b, c: b.c.map((v, i) => i < i0 ? v : +c0.toFixed(2)), w: b.w.map((v, i) => i < i0 ? v : +(wide * best.k).toFixed(3)) };
   return { s: +best.s.toFixed(2), was: +was.toFixed(2), step: { y: cutAt, side: best.side, turn: best.turn }, placement: { ...r.placement, bend } };
+}
+
+// A bone placed by its far piece alone, up to a break that has moved. Looks for the piece above the break: a straight
+// piece of shaft of the right width, first its side and direction, then where its broken end lies.
+// box: the marked break on the film. Returns the placement of the upper piece, the cut, and how the far piece has moved.
+export function seekUpper(bone, p, box, gray, w, h, mirror, mm) {
+  const e = edgeMap(gray, w, h, 1 / mm, 0.8), f = frame(bone, p, mirror, mm), S = shape(bone), m = f.ax * f.ax + f.ay * f.ay, own = (x, y) => [((x - f.tx) * f.ax + (y - f.ty) * f.ay) / m, ((x - f.tx) * f.bx + (y - f.ty) * f.by) / (f.bx ** 2 + f.by ** 2)];
+  const C = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map((q) => own(...q)), mid = own((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2), half = (Math.max(...C.map((q) => q[1])) - Math.min(...C.map((q) => q[1]))) / 2, lx = Math.hypot(f.ax, f.ay), ly = Math.hypot(f.bx, f.by), nx = f.ax / lx, ny = f.ay / lx, vx = f.bx / ly, vy = f.by / ly;
+  const wide = (y) => { const q = S.st.reduce((a, b) => Math.abs(b[0] - y) < Math.abs(a[0] - y) ? b : a); return [(q[1] + q[2]) / 2, (q[2] - q[1]) / 2]; }, [c0, r0] = wide(mid[1]);
+  // Both edges at a point t mm along a line through o at an angle; the weaker of the two counts.
+  const pair = (o, turn, t, r) => { const c = Math.cos(turn), s = Math.sin(turn), dx = vx * c + nx * s, dy = vy * c + ny * s, ux = nx * c - vx * s, uy = ny * c - vy * s, k = 1 / mm, x = o[0] + dx * t * k, y = o[1] + dy * t * k, a = sample(e, x - ux * r * k, y - uy * r * k, -ux, -uy), b = sample(e, x + ux * r * k, y + uy * r * k, ux, uy); return a === null || b === null ? null : Math.min(a, b, 1.2) + 0.25 * Math.min(a + b, 2.4); };
+  // The far piece: from below the box up to where its edges stop.
+  const stop = (o, turn, r, from, to, step) => { let sum = 0, best = 0, end = from; for (let t = from; step > 0 ? t <= to : t >= to; t += step) { const v = pair(o, turn, t, r); if (v === null) break; sum += v - 0.55; if (sum > best) { best = sum; end = t; } if (sum < best - 3) break; } return end; };
+  const base = at(f, c0, mid[1]), lowEnd = Math.min(half, stop(base, 0, r0, half + 14, -half, -1)), cut = mid[1] + lowEnd;
+  let best = { s: -9 }; const rate = (side, turn, k) => { const o = [base[0] + nx * side / mm, base[1] + ny * side / mm]; let t = 0, n = 0; for (let y = 8 + half * 0.6; y <= 80 + half; y += 4) { const v = pair(o, turn, -y, r0 * k); if (v === null) continue; n++; t += v; } return n < 5 ? -9 : t / n - 0.004 * Math.abs(side) - 0.12 * Math.abs(turn); };
+  // The marked box holds both broken ends, so the upper piece passes through it too.
+  const X = C.map((q) => q[0] - c0), x0 = Math.min(...X) + 0.3 * r0, x1 = Math.max(...X) - 0.3 * r0;
+  for (let side = -34; side <= 34; side += 1.5) if (side >= Math.min(x0, -3) && side <= Math.max(x1, 3)) for (let a = -45; a <= 45; a += 3) for (const k of [0.88, 1, 1.12]) { const s = rate(side, a * rad, k); if (s > best.s) best = { s, side, turn: a * rad, k }; }
+  for (const d of [0.8, 0.4]) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const side = best.side + a * d, turn = best.turn + b * d * 2 * rad, s = rate(side, turn, best.k); if (s > best.s) best = { ...best, s, side, turn }; }
+  if (best.s < 0) return null;
+  const o = [base[0] + nx * best.side / mm, base[1] + ny * best.side / mm], upEnd = Math.max(-half, stop(o, best.turn, r0 * best.k, -half - 14, half, 1));
+  // The rigid motion that takes the bone, as the far piece has it, to where the upper piece is: the two broken ends meet.
+  const c = Math.cos(best.turn), s = Math.sin(best.turn), A = at(f, wide(cut)[0], cut), dx = vx * c + nx * s, dy = vy * c + ny * s, B = [o[0] + dx * upEnd / mm, o[1] + dy * upEnd / mm], sg = Math.sign(vx * ny - vy * nx) || 1, go = ([x, y]) => { const X = x - A[0], Y = y - A[1]; return [B[0] + X * c - Y * s * sg, B[1] + X * s * sg + Y * c]; };
+  const [, r] = wide(cut), line = [-r - 3, 0, r + 3].map((x) => go(at(f, wide(cut)[0] + x, cut)));
+  return { s: +best.s.toFixed(2), placement: { P: go(p.P), D: go(p.D), w: 1 }, line, turn: best.turn * sg / rad, shift: [(A[0] - B[0]) * mm, -(A[1] - B[1]) * mm], cut };
+}
+
+// How well both edges of a placed bone follow the film between two heights of the bone: the weaker edge counts, and it
+// may be a little way off. Bones laid beside the real ones score low here, however well their ends fit.
+export function edgesAlong(bone, p, gray, w, h, mirror, mm, from, to) {
+  const e = edgeMap(gray, w, h, 1 / mm, 0.8), f = frame(bone, p, mirror, mm), lx = Math.hypot(f.ax, f.ay), nx = f.ax / lx, ny = f.ay / lx; let t = 0, n = 0;
+  for (const [y, a, z] of shape(bone).st) { if (y < from || y > to) continue; let best = null; for (let d = -3; d <= 3; d += 1) { const L = at(f, a + d, y), R = at(f, z + d, y), l = sample(e, L[0], L[1], -nx, -ny), r = sample(e, R[0], R[1], nx, ny); if (l !== null && r !== null) best = Math.max(best ?? -9, Math.min(l, r, 1.2) - 0.03 * Math.abs(d)); } if (best !== null) { t += best; n++; } }
+  return n > 3 ? t / n : null;
 }

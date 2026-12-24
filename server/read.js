@@ -14,7 +14,7 @@ const PARTS = ['hand', 'elbow', 'shoulder', 'foot', 'leg', 'hip', 'chest', 'neck
 // To swap a model, replace its file. The square input size is read from the model itself.
 // BREAK_MIN is the lowest confidence that is reported, and can be set on the host.
 const LEAST = Number(process.env.BREAK_MIN) || 0.15;
-const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url) }, ready = {};
+const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url), shattered: new URL('./models/shattered.onnx', import.meta.url) }, ready = {};
 const model = (name) => (ready[name] ??= readFile(FILES[name]).then((b) => InferenceSession.create(b, { intraOpNumThreads: 1 })).catch((e) => { delete ready[name]; throw e; }));
 
 // Shrinks by averaging whole areas, enlarges with straight lines between pixels.
@@ -38,9 +38,10 @@ function prepare(gray, w, h, Z = 320) {
 }
 
 // Joints come back in film pixels, strongest first. Those under 0.3 are weak hints only.
-export async function readPart(gray, w, h, th = 0.15) {
+// as: the body part when it is already known, so that its joints are looked for.
+export async function readPart(gray, w, h, th = 0.15, as = null) {
   const s = await model('scout-v2'), { d, box: [ox, oy, sw, sh] } = prepare(gray, w, h), out = await s.run({ image: new Tensor('float32', d, [1, 3, Z, Z]) });
-  const m = out.joints.data, R = [...out.region.data], V = [...out.view.data], top = (a) => a.indexOf(Math.max(...a)), region = REGION[top(R)], all = [], kept = [];
+  const m = out.joints.data, R = [...out.region.data], V = [...out.view.data], top = (a) => a.indexOf(Math.max(...a)), region = REGION.includes(as) ? as : REGION[top(R)], all = [], kept = [];
   JOINTS.forEach((joint, c) => {
     if (!ALLOW[region].includes(joint)) return; const val = (y, x) => m[(c * G + y) * G + x];
     for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
@@ -62,9 +63,9 @@ function boxes(p, [ox, oy, sw, sh], w, h, SIZE, least = LEAST) {
   const c = (v) => Math.min(1, Math.max(0, v)); return kept.map(({ a, sure }) => ({ x0: c((a[0] / SIZE - ox) / sw) * w, y0: c((a[1] / SIZE - oy) / sh) * h, x1: c((a[2] / SIZE - ox) / sw) * w, y1: c((a[3] / SIZE - oy) / sh) * h, sure }));
 }
 
-export async function readBreaks(gray, w, h) {
+export async function readBreaks(gray, w, h, as = null) {
   const s = await model('fracture'), n = s.inputMetadata[0].shape[2], size = typeof n === 'number' ? n : 768, { d, box } = prepare(gray, w, h, size);
   const out = await s.run({ image: new Tensor('float32', d, [1, 3, size, size]) }); const found = boxes(out.boxes.data, box, w, h, size); if (!found.length) return found;
   // The bone names are extra: without them the boxes still count.
-  try { const part = await readPart(gray, w, h, 0.3); return await nameBones(await model('bone-namer'), Tensor, gray, w, h, found, part, resize); } catch (e) { console.error(e?.message); return found; }
+  try { const part = await readPart(gray, w, h, 0.3, as); if (REGION.includes(as)) part.sure = 1; return await nameBones(await model('bone-namer'), Tensor, gray, w, h, found, part, resize, { reread: REGION.includes(as) ? null : (r) => readPart(gray, w, h, 0.3, r), shattered: () => model('shattered') }); } catch (e) { console.error(e?.message); return found; }
 }

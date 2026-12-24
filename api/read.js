@@ -10,5 +10,5 @@ export async function POST(request) {
   if (!read || ![w, h].every((n) => Number.isInteger(n) && n >= 8 && n <= MAX)) return answer({ error: 'Bad request.' }, 400);
   if (Number(request.headers.get('content-length')) > w * h) return answer({ error: 'Bad request.' }, 400);
   const gray = new Uint8Array(await request.arrayBuffer()); if (gray.length !== w * h) return answer({ error: 'Bad request.' }, 400);
-  try { return answer(await read(gray, w, h)); } catch (e) { console.error(e?.message); return answer({ error: 'The X-ray could not be read.' }, 500); }
+  try { return answer(await (q.get('want') === 'part' ? read(gray, w, h, undefined, q.get('as')) : read(gray, w, h, q.get('as')))); } catch (e) { console.error(e?.message); return answer({ error: 'The X-ray could not be read.' }, 500); }
 }

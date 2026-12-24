@@ -3,6 +3,7 @@
 // whether there is a break. Radius and ulna are easily mixed up, and so are tibia and fibula.
 const BONES = ['radius', 'humerus', 'ulna', 'femur', 'fibula', 'tibia', 'patella', 'carpal', 'metacarpal', 'finger', 'metatarsal', 'toe', 'clavicle', 'pelvis', 'scapula', 'calcaneus', 'tarsal'];
 const HAND = ['carpal', 'metacarpal', 'finger'], FOOT = ['metatarsal', 'toe', 'calcaneus', 'tarsal'], TOP = ['humerus', 'clavicle', 'scapula'], N = 192, UNLIKELY = 0.05;
+const LONG = ['radius', 'ulna', 'humerus', 'femur', 'tibia', 'fibula'];
 const REGION = { arm: ['radius', 'ulna', 'humerus', ...HAND], leg: ['femur', 'tibia', 'fibula', 'patella', ...FOOT], hip: ['femur', 'pelvis'], shoulder: TOP, chest: TOP };
 const NEAR = { wrist: ['radius', 'ulna', ...HAND], elbow: ['radius', 'ulna', 'humerus'], knee: ['femur', 'tibia', 'fibula', 'patella'], ankle: ['tibia', 'fibula', ...FOOT], hip: ['femur', 'pelvis'], shoulder: TOP };
 
@@ -28,11 +29,22 @@ export function crops(gray, w, h, boxes, resize) {
   return out;
 }
 
-// Adds to each box: bone, how sure, the second best bone, and a guess whether the bone is in many pieces (0 to 1).
-export async function nameBones(session, Tensor, gray, w, h, boxes, part, resize) {
-  const { out } = await session.run({ crops: new Tensor('float32', crops(gray, w, h, boxes, resize), [boxes.length, 3, N, N]) }), K = out.dims[1];
-  return boxes.map((b, i) => {
+// The bones seen at the breaks correct the body part: a badly broken shin is easily taken for an arm.
+const SIDES = ['arm', 'leg', 'hip', 'shoulder'], WEIGHT = 0.75;
+export function regionOf(all, rows) {
+  const score = SIDES.map((k) => Math.log(all[k] + 0.01) + WEIGHT * rows.reduce((s, r) => s + Math.log(BONES.reduce((t, b, j) => t + (REGION[k].includes(b) ? r[j] : 0), 0) + 0.02), 0) / rows.length); return SIDES[score.indexOf(Math.max(...score))];
+}
+
+// Adds to each box: bone, how sure and the second best bone. region: only when the bones say another body part than
+// the reader did. reread(region) then finds the joints of that part. For long bones also shattered, 0 to 1, a weak hint.
+export async function nameBones(session, Tensor, gray, w, h, boxes, part, resize, { reread, shattered } = {}) {
+  const input = new Tensor('float32', crops(gray, w, h, boxes, resize), [boxes.length, 3, N, N]), { out } = await session.run({ crops: input }), K = out.dims[1]; let region;
+  if (reread && SIDES.includes(part.region)) { const r = regionOf(part.all, boxes.map((_, i) => out.data.slice(i * K, i * K + BONES.length))); if (r !== part.region) { region = r; part = { ...await reread(r), sure: 1 }; } }
+  const named = boxes.map((b, i) => {
     const fit = possible(part, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), p = BONES.map((n, j) => out.data[i * K + j] * (fit.includes(n) ? 1 : UNLIKELY)), sum = p.reduce((s, q) => s + q, 0) || 1, o = p.map((q, j) => [q / sum, BONES[j]]).sort((a, c) => c[0] - a[0]);
-    return { ...b, bone: o[0][1], boneSure: o[0][0], second: o[1][1], pieces: out.data[i * K + BONES.length] };
+    return { ...b, bone: o[0][1], boneSure: o[0][0], second: o[1][1], ...(region && { region }) };
   });
+  // The names count without this hint, so a failure here is not passed on.
+  if (shattered && named.some((b) => LONG.includes(b.bone))) try { const r = Object.values(await (await shattered()).run({ crops: input }))[0].data; named.forEach((b, i) => { if (LONG.includes(b.bone)) b.shattered = r[i]; }); } catch (e) { console.error(e?.message); }
+  return named;
 }

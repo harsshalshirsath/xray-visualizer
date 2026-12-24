@@ -4,6 +4,7 @@ import { fitFoot } from './foot.js';
 import { fitPieces } from './pieces.js';
 import { fitJoint } from './joint.js';
 import { fitElbow } from './elbow.js';
+import { fitApart } from './apart.js';
 // A displaced forearm break: the same sideways step, in the same place, clearly, in at least five of the six
 // best placements. On leg films this gave false alarms, so it is used only where the hand anchors the fit.
 function vote(seen, mm) {
@@ -15,9 +16,14 @@ self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gr
     const g = Float32Array.from(gray, (v) => v / 255);
     if (job === 'long') {
       const k = Math.min(1, 800 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), small = k < 1 ? resize(g, w, h, W, H) : g, up = (p) => p.map((v) => v / k);
-      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), near: near && { ...near, far: near.far?.map((v) => v * k), body: near.body?.map((v) => v * k), scale: near.scale ? near.scale * k : null }, onProgress: (p) => self.postMessage({ id, progress: p }) });
+      const r = fitLong(bones, keys, small, W, H, { spacing: spacing ? spacing / k : null, ends: ends?.map((p) => p.map((v) => v * k)), near: near && { ...near, far: near.far?.map((v) => v * k), body: near.body?.map((v) => v * k), scale: near.scale ? near.scale * k : null, breaks: near.breaks?.map(([x, y, r]) => [x * k, y * k, r]) }, onProgress: (p) => self.postMessage({ id, progress: p }) });
       if (r) { r.possible = near?.hand ? vote(r.seen, r.mmPerPx) : null; if (r.possible) r.possible.at = up(r.possible.at); delete r.seen; delete r.tries; }
       if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } }
+      self.postMessage({ id, result: r }); return;
+    }
+    if (job === 'apart') {
+      const k = Math.min(1, 800 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k), up = (p) => p.map((v) => v / k), r = fitApart(bones, keys, k < 1 ? resize(g, w, h, W, H) : g, W, H, { spacing: spacing ? spacing / k : null, wrist: joint.map((v) => v * k), boxes: boxes.map((b) => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k })) });
+      if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } for (const c of Object.values(r.cuts)) c.line = c.line.map(up); }
       self.postMessage({ id, result: r }); return;
     }
     if (job === 'elbow') { self.postMessage({ id, result: fitElbow(views, g, w, h, joint) }); return; }

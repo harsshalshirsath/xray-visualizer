@@ -259,8 +259,9 @@ export function surfaceFor(fr, film, distalDir, zMid, facing, half = 1) {
 // Returns { pieces: [{ mesh, moves: [fn], id }], seams: [...] , end(point) }.
 export function breakBone(whole, fractures, film, distalDir, facing) {
   let pieces = [{ mesh: whole, moves: [] }];
-  const seams = [];
-  fractures.forEach((fr, i) => {
+  const seams = [], far = (fr) => { const [a, b] = [fr.line[0], fr.line.at(-1)].map((p) => filmToScene(film, p)); return (a[0] + b[0]) * distalDir[0] + (a[1] + b[1]) * distalDir[1]; };
+  // From the body end down, so that every piece also carries the breaks above it.
+  fractures.map((fr, i) => [fr, i]).sort((a, b) => far(a[0]) - far(b[0])).forEach(([fr, i]) => {
     const pts = fr.line.map((p) => filmToScene(film, p));
     const o = [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2];
     // Work on the piece that holds most of the surface around this line.
@@ -273,6 +274,7 @@ export function breakBone(whole, fractures, film, distalDir, facing) {
     const host = pieces[best];
     const [zMid, half] = zNear(host.mesh, o, 6);
     const surf = surfaceFor(fr, film, distalDir, zMid, facing, half);
+    if (fr.shatter && shatter(pieces, seams, best, fr, i, surf, film, distalDir, facing, half)) return;
     const r = cutMesh(host.mesh, surf, i + 1);
     if (!r.proximal.tri.length || !r.distal.tri.length || !r.loops.length) return;
     const mv = motion(fr, surf, facing);
@@ -280,6 +282,34 @@ export function breakBone(whole, fractures, film, distalDir, facing) {
     seams.push({ index: i, loops: r.loops, fixed: host.moves, loose: [mv, ...host.moves], away: [(host.away?.[0] ?? 0) + surf.n[0], (host.away?.[1] ?? 0) + surf.n[1]] });
   });
   return { pieces, seams };
+}
+
+// Volume and middle of a closed mesh.
+function body({ pos, tri }) {
+  let v = 0; const c = [0, 0, 0]; for (let i = 0; i < tri.length; i += 3) { const [a, b, d] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3], k = pos[a] * (pos[b + 1] * pos[d + 2] - pos[b + 2] * pos[d + 1]) - pos[a + 1] * (pos[b] * pos[d + 2] - pos[b + 2] * pos[d]) + pos[a + 2] * (pos[b] * pos[d + 1] - pos[b + 1] * pos[d]); v += k; for (let q = 0; q < 3; q++) c[q] += k * (pos[a + q] + pos[b + q] + pos[d + q]) / 4; }
+  return { v: Math.abs(v / 6), c: v ? c.map((q) => q / v) : c };
+}
+// A shattered break: a zone of the bone, fr.shatter mm long, in several loose pieces. The length comes from the film.
+// The number and shape of the pieces do not: they are an illustration, always the same for the same break.
+function shatter(pieces, seams, at, fr, index, surf, film, distalDir, facing, half) {
+  const host = pieces[at], d = Math.hypot(...distalDir), u = distalDir.map((v) => v / d), L = fr.shatter, scene = fr.line.map((p) => filmToScene(film, p)), tag = index + 1;
+  const edge = (k, seed, lean) => makeSurface({ line: scene.map(([x, y], i) => { const o = L * (k + lean * (i / (scene.length - 1) - 0.5)); return [x + u[0] * o, y + u[1] * o]; }), distalDir, zMid: surf.zMid, slope: lean * 0.8, rough: 1.4, seed });
+  const top = cutMesh(host.mesh, edge(-0.5, fr.seed ?? 3, 0.35), tag); if (!top.proximal.tri.length || !top.distal.tri.length || !top.loops.length) return false;
+  const low = cutMesh(top.distal, edge(0.5, (fr.seed ?? 3) + 5, -0.35), tag); if (!low.proximal.tri.length || !low.distal.tri.length || !low.loops.length) return false;
+  let chips = [low.proximal]; const want = Math.min(6, Math.max(3, Math.round(2 + L / half / 1.5))), rnd = (k) => hash(index * 7 + k, 3, fr.seed ?? 3);
+  for (let k = 0; k < 14 && chips.length < want; k++) {
+    chips.sort((a, b) => body(b).v - body(a).v); const { c } = body(chips[0]), turn = (rnd(k) - 0.5) * 1.3 + (k % 3 === 2 ? 1.1 : 0), t = [u[0] * Math.cos(turn) - u[1] * Math.sin(turn), u[0] * Math.sin(turn) + u[1] * Math.cos(turn)], n = [-t[1], t[0]], R = L + 4 * half;
+    const r = cutMesh(chips[0], makeSurface({ line: [[c[0] - t[0] * R, c[1] - t[1] * R], [c[0] + t[0] * R, c[1] + t[1] * R]], distalDir: n, zMid: c[2], slope: (rnd(k + 20) - 0.5) * 3.2, rough: 1.2, seed: k + 11 }), tag);
+    if (!r.loops.length || Math.min(body(r.proximal).v, body(r.distal).v) < 0.05 * body(low.proximal).v) continue; chips.splice(0, 1, r.proximal, r.distal);
+  }
+  const mv = motion(fr, surf, facing), part = motion({ ...fr, across: fr.across / 2, apart: fr.apart / 2, depth: (fr.depth ?? 0) / 2, turn: fr.turn / 2, tilt: (fr.tilt ?? 0) / 2 }, surf, facing), away = (n) => [(host.away?.[0] ?? 0) + n[0], (host.away?.[1] ?? 0) + n[1]], mid = body(low.proximal).c;
+  const loose = chips.map((mesh, k) => {
+    const { c } = body(mesh), out = [c[0] - mid[0], c[1] - mid[1], c[2] - mid[2]], s = out[0] * u[0] + out[1] * u[1], w = [out[0] - s * u[0], out[1] - s * u[1], out[2]], l = Math.hypot(...w) || 1, go = half * (0.12 + 0.22 * rnd(k + 40)), a = (rnd(k + 60) - 0.5) * 0.3, b = (rnd(k + 80) - 0.5) * 0.3, [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+    const jig = ([x, y, z]) => { const X = x - c[0], Y = y - c[1], Z = z - c[2], x1 = X * ca - Y * sa, y1 = X * sa + Y * ca; return [c[0] + x1 * cb + Z * sb + w[0] / l * go, c[1] + y1 + w[1] / l * go, c[2] - x1 * sb + Z * cb + w[2] / l * go]; };
+    return { mesh, moves: [jig, part, ...host.moves], loose: true, away: away([surf.n[0] / 2 + w[0] / l / 2, surf.n[1] / 2 + w[1] / l / 2]) };
+  });
+  pieces.splice(at, 1, { mesh: top.proximal, moves: host.moves, away: host.away }, ...loose, { mesh: low.distal, moves: [mv, ...host.moves], loose: true, away: away(surf.n) });
+  seams.push({ index, loops: top.loops, fixed: host.moves, loose: host.moves, away: host.away ?? [0, 0] }, { index, loops: low.loops, fixed: [mv, ...host.moves], loose: [mv, ...host.moves], away: away(surf.n) }); return true;
 }
 
 export const applyMoves = (moves, p) => moves.reduce((q, f) => f(q), p);
