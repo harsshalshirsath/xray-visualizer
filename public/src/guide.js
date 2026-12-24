@@ -62,21 +62,25 @@ export class Guide {
     if (u.sure) { const r = await this.act(u.acts); if (!stop.signal.aborted) this.tell(said, r.say); return; }
     if (u.find && !this.busy()) { const t = await this.far(said); if (stop.signal.aborted) return; if (t) return this.tell(said, t); }
     if (this.has.ai) {
-      const wait = this.write('note', 'Thinking'); wait.classList.add('wait');
-      try { const p = this.place, r = await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ do: 'ask', question: said.slice(0, 400), facts: (p?.facts() ?? '').slice(0, 3000), parts: (p?.parts() ?? []).slice(0, 260).map((x) => x.name.slice(0, 90)), past: this.past.slice(-6) }) }), j = await r.json(); wait.remove(); if (!r.ok) throw Object.assign(new Error(j.error), { shown: true });
+      const wait = this.write('note', 'Thinking'); wait.classList.add('wait'); const slow = setTimeout(() => { wait.firstChild.textContent = 'Still thinking'; }, 5000), end = new AbortController(); let late = false; const last = setTimeout(() => { late = true; end.abort(); }, 18000); stop.signal.addEventListener('abort', () => end.abort());
+      try { const p = this.place, r = await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: end.signal, body: JSON.stringify({ do: 'ask', question: said.slice(0, 400), facts: (p?.facts() ?? '').slice(0, 3000), parts: (p?.parts() ?? []).slice(0, 260).map((x) => x.name.slice(0, 90)), past: this.past.slice(-6) }) }), j = await r.json(); wait.remove(); if (!r.ok) throw Object.assign(new Error(j.error), { shown: true, status: r.status });
         const done = await this.act(j.do ?? []); if (stop.signal.aborted) return; this.tell(said, done.missed && !done.did ? `${j.say} ${done.say}` : j.say, true); return;
-      } catch (e) { wait.remove(); if (stop.signal.aborted) return; if (!e.shown) console.error(e); const own = await this.alone(u); if (stop.signal.aborted) return; this.write('note', `${e.shown ? e.message : 'The AI service could not be reached.'} This answer comes from the app’s own facts.`); return this.tell(said, own, true); }
+      } catch (e) {
+        wait.remove(); if (stop.signal.aborted) return; if (!e.shown) console.error(e); const own = await this.alone(u), why = e.shown ? e.message : late ? 'The AI is slow right now.' : 'The AI service could not be reached.'; if (stop.signal.aborted) return;
+        if (own) { this.write('note', `${why} This answer comes from the app’s own facts.`); return this.tell(said, own, true); }
+        this.tell(said, e.status === 429 ? why : `${why} Please ask again in a moment.`); if (e.status !== 429) { const b = document.createElement('button'); Object.assign(b, { type: 'button', className: 'link', textContent: 'Ask again', onclick: () => { b.remove(); this.hear(said); } }); this.log.lastChild.append(b); this.log.scrollTop = this.log.scrollHeight; } return;
+      } finally { clearTimeout(slow); clearTimeout(last); }
     }
-    const own = await this.alone(u); if (!stop.signal.aborted) this.tell(said, own, true);
+    const own = await this.alone(u) ?? (u.ask === 'about' ? 'Click a part first, or say its name.' : 'I can’t answer that from the app’s own facts. Try naming a part, or ask what the problem is.'); if (!stop.signal.aborted) this.tell(said, own, true);
   }
   read(said) { const p = this.place, parts = p?.parts() ?? [], c = p?.chosen(), name = c !== null && c !== undefined ? parts.find((x) => x.id === c)?.name ?? '' : ''; return understand(said, parts, /\bleft\b/i.test(name) ? 'left' : 'right'); }
 
-  // Without the language model: the app's own facts and notes.
+  // Without the language model: the app's own facts and notes, or null.
   async alone(u) {
     const p = this.place, r = await this.act(u.acts); if (u.ask === 'help') return HELP; if (u.ask === 'healing' && p) return p.healing?.() ?? 'The app has no healing time for this view.'; if (u.ask === 'problem' && p) return p.problem?.() ?? 'Nothing is marked in this view.';
     if (u.ask === 'parts' && p) { const n = p.parts(); return n.length ? `${n.length} named parts are shown, for example ${n.slice(0, 3).map((x) => x.name).join(', ')}.` : 'Nothing is open in 3D yet.'; }
     const at = this.place, id = u.part?.id ?? (u.ask === 'about' ? at?.chosen() : null), part = at?.parts().find((x) => x.id === id); if (part) return `${part.name}. ${at.note(part.id) || 'The app has no notes on this part.'}`;
-    if (r.did || r.missed) return r.say; const far = await this.far(this.said); if (far) return far; return u.ask === 'about' ? 'Click a part first, or say its name.' : this.has.ai ? 'I did not understand that. Try naming a part or a command.' : 'I can’t answer that from the app’s own facts. Try naming a part, or ask what the problem is.';
+    if (r.did || r.missed) return r.say; const far = await this.far(this.said); return far;
   }
   // A part that is only in another view: open that view and show it there.
   async far(name) {
