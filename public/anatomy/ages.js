@@ -58,6 +58,7 @@ export const WEAK = [
 ];
 
 const S = {
+  osBrain: ['OpenStax Anatomy, brain', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/13-2-the-central-nervous-system'], osSenses: ['OpenStax Anatomy, senses', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/14-2-central-processing'], osLungs: ['OpenStax Anatomy, lungs', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/22-2-the-lungs'], osLiver: ['OpenStax Anatomy, liver', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/23-6-accessory-organs-in-digestion-the-liver-pancreas-and-gallbladder'], osSpleen: ['OpenStax Anatomy, spleen', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/21-1-anatomy-of-the-lymphatic-and-immune-systems'], osKidney: ['OpenStax Anatomy, kidney', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/25-3-gross-anatomy-of-the-kidney'],
   wrist: ['Radiopaedia, wrist', 'https://radiopaedia.org/articles/12232'], foot: ['Radiopaedia, foot', 'https://radiopaedia.org/articles/40790'], elbow: ['Radiopaedia, elbow', 'https://radiopaedia.org/articles/elbow-ossification-centres'], girdle: ['Radiopaedia, shoulder', 'https://radiopaedia.org/articles/24673'],
   plates: ['UNSW Embryology, growth centres', 'https://embryology.med.unsw.edu.au/embryology/index.php/Musculoskeletal_System_-_Bone_Development_Timeline'],
   salter: ['StatPearls, growth plate injuries', 'https://www.ncbi.nlm.nih.gov/books/NBK560546/'], green: ['StatPearls, greenstick fracture', 'https://www.ncbi.nlm.nih.gov/books/NBK513279/'],
@@ -70,7 +71,7 @@ const S = {
    {bones: test on the part name}, {plates: 1}, {weak: id}, {spot: [x, y, z], label} for places without their own part, age: move the child slider. */
 export const TOPICS = {
   skeleton: {
-    child: { intro: 'A child’s skeleton is not a small adult one. The ends of long bones, the wrist and the kneecap start as cartilage and turn to bone over years.', topics: [
+    child: { intro: 'The ends of long bones, the wrist and the kneecap start as cartilage and turn to bone over years.', topics: [
       { t: 'Growth plates', d: 'A thin layer of cartilage near each end of a long bone makes new bone, so the bone gets longer. It shows as a gap on an X-ray and closes in the teens.', why: 'It is weaker than the ligaments around it. A twist that sprains an adult’s ankle can break a child’s growth plate.', show: { plates: 1 }, age: 10, src: [S.salter, S.plates] },
       { t: 'The wrist fills in', d: 'A newborn’s wrist is all cartilage. The capitate and hamate show within months. The pisiform comes last, at about 10.', why: 'Doctors compare a hand X-ray with an atlas to see how far a child’s bones have grown.', show: { bones: /^Right (capitate|hamate|lunate|scaphoid|trape|triq|pisi)/ }, age: 4, src: [S.wrist] },
       { t: 'The elbow, in order', d: 'Six centres appear in a set order: capitellum, radial head, inner epicondyle, trochlea, olecranon, outer epicondyle. Roughly at 1, 3, 5, 7, 9 and 11 years.', why: 'A centre in the wrong place, or missing from the order, can be a broken piece.', show: { bones: /^Right (humerus|radius|ulna)/, near: [210, -15, 1118], size: 95 }, age: 7, src: [S.elbow] },
@@ -115,9 +116,9 @@ export const TOPICS = {
       { t: 'Planning comes last', d: 'The front of the brain, used for planning and self-control, keeps maturing into the twenties.', why: 'Sleep, learning, food and safety all shape how it develops.', show: { bones: /frontal gyrus|orbital/ }, age: 14, src: [S.brain] }
     ] },
     adult: { intro: 'Each area has its own work, but they always act together.', topics: [
-      { t: 'Movement and touch', d: 'Two strips side by side. The front one moves the opposite side of the body and the back one feels it.', why: 'A stroke here causes weakness or numbness on the other side.', show: { bones: /precentral|postcentral/ }, src: [] },
-      { t: 'Memory', d: 'The hippocampus, deep in the temporal lobe, forms new memories.', why: 'Poor sleep and heavy drinking can weaken memory.', show: { bones: /hippocampus$/, inside: 1 }, src: [] },
-      { t: 'Balance', d: 'The cerebellum makes movement smooth and keeps balance.', why: 'Alcohol affects it quickly. That is why walking becomes unsteady.', show: { bones: /cerebellum/, view: 'back' }, src: [] }
+      { t: 'Movement and touch', d: 'Two strips side by side. The front one moves the opposite side of the body and the back one feels it.', why: 'Each body part has its own place on the strip. For touch, the feet and lower legs are on the inner side, in the gap between the two halves.', show: { bones: /precentral|postcentral/ }, src: [S.osBrain, S.osSenses] },
+      { t: 'Memory', d: 'The hippocampus, deep in the temporal lobe, takes part in long-term memory.', why: 'It sits beside the amygdala. Both also take part in emotion.', show: { bones: /hippocampus$/, inside: 1 }, src: [S.osBrain] },
+      { t: 'Balance', d: 'The cerebellum helps keep movement and balance on track.', why: 'It compares the movement you planned with the one your body made, so an error can be corrected.', show: { bones: /cerebellum/, view: 'back' }, src: [S.osBrain] }
     ] },
     older: { intro: 'Slightly slower thinking and recall are part of normal ageing. Dementia is not.', topics: [
       { t: 'The brain shrinks a little', d: 'It loses some nerve cells and weight, and messages can pass more slowly.', why: 'High blood pressure, inactivity and poor hearing add to the loss. Moving and staying social help.', show: { bones: /frontal gyrus|hippocampus$/ }, src: [S.nerves] },
@@ -130,9 +131,9 @@ export const TOPICS = {
       { t: 'Liver', d: 'It takes up much more of the belly in a baby than in an adult. The 3D shape here is a scaled adult one and does not show that.', why: 'It is the reason a baby’s belly looks round, and why the liver’s edge can often be felt.', show: { bones: /Liver/ }, age: 0, src: [] }
     ] },
     adult: { intro: 'The main organs behind the ribs. The stomach and bowel are not in this model.', topics: [
-      { t: 'Lungs', d: 'Three lobes on the right and two on the left, where the heart needs room.', why: 'Smoking is the largest avoidable cause of lung disease.', show: { bones: /lung/ }, src: [] },
-      { t: 'Liver and spleen', d: 'The liver cleans the blood and stores energy. The spleen filters old blood cells.', why: 'Alcohol, excess weight and hepatitis harm the liver. Broken lower ribs can tear either one.', show: { bones: /Liver|Spleen/ }, src: [] },
-      { t: 'Kidneys', d: 'They filter the blood and make urine.', why: 'High blood pressure and diabetes are the main causes of damage.', show: { bones: /kidney/, view: 'back' }, src: [] }
+      { t: 'Lungs', d: 'Three lobes on the right and two on the left, where the heart needs room.', why: 'The left lung has a notch for the heart, so it is the smaller one.', show: { bones: /lung/ }, src: [S.osLungs] },
+      { t: 'Liver and spleen', d: 'The liver makes bile, which helps digest fat. The spleen filters the blood.', why: 'The ribs protect the liver. The spleen is fragile and full of blood.', show: { bones: /Liver|Spleen/ }, src: [S.osLiver, S.osSpleen] },
+      { t: 'Kidneys', d: 'They filter the blood and make urine.', why: 'At rest they receive about a quarter of all the blood the heart pumps.', show: { bones: /kidney/, view: 'back' }, src: [S.osKidney] }
     ] },
     older: { intro: 'Organs keep working well into old age, but lose spare capacity, by about 1% a year after 30.', topics: [
       { t: 'Lungs', d: 'The air sacs lose their shape, the diaphragm weakens and the ribcage gets stiffer.', why: 'Infections are harder to clear, partly because the cough reflex is weaker.', show: { bones: /lung/ }, src: [S.lungs, S.organs] },

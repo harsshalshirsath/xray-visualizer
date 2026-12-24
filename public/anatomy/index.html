@@ -21,26 +21,51 @@
   <a class="btn dark small" href="/app">X-ray reader</a>
 </header>
 
-<main class="room">
-  <section class="stage3d" id="stage" data-guide-view aria-label="3D model">
+<main>
+<section class="first" id="first" data-guide-view>
+  <div class="stage3d" id="stage" role="region" aria-label="3D model">
     <p class="load" id="load" role="status">Loading the 3D bones</p>
-    <div class="glass tools" role="group" aria-label="View"><button type="button" data-side="front" aria-pressed="true">Front</button><button type="button" data-side="back" aria-pressed="false">Back</button><button type="button" data-side="right" aria-pressed="false">Side</button><button type="button" id="inside" aria-pressed="false" hidden>See inside</button><button type="button" id="reset">Reset</button></div>
-    <ul class="key" id="key"></ul>
-  </section>
-
-  <section class="side3d" id="panel" aria-label="Controls and information">
-    <h1>The body, from birth to old age</h1>
-    <button type="button" class="btn small ask" id="talk" aria-expanded="false" aria-controls="talk-panel" hidden>Ask the guide</button>
+    <div class="lens3d" id="lens" tabindex="0" role="group" aria-label="Glass lens. Over bones it shows an X-ray look, where cartilage disappears. Move it with the arrow keys."></div>
+  </div>
+  <div class="hello" id="hello">
+    <h1 id="head"></h1>
+    <p id="intro"></p>
+    <div class="actions"><button type="button" class="btn dark" id="grow">Watch a child grow</button><button type="button" class="btn glass" id="tour">See what changes</button></div>
+  </div>
+  <div class="card3d" id="card" aria-live="polite" hidden></div>
+  <div class="under"><ul class="key" id="key"></ul><div class="glass tools" role="group" aria-label="View"><button type="button" id="b-names" aria-pressed="true">Names</button><button type="button" id="b-lens" aria-pressed="true">Lens</button><button type="button" id="inside" aria-pressed="false" hidden>Inside</button><i></i><button type="button" data-side="front" aria-pressed="true">Front</button><button type="button" data-side="back" aria-pressed="false">Back</button><button type="button" data-side="right" aria-pressed="false">Side</button><button type="button" id="reset">Reset</button></div></div>
+  <div class="glass dock" id="panel">
     <div class="seg light" id="models" role="group" aria-label="Model"><button type="button" data-model="skeleton">Skeleton</button><button type="button" data-model="heart">Heart</button><button type="button" data-model="brain">Brain</button><button type="button" data-model="organs">Organs</button></div>
     <div class="seg light" id="groups" role="group" aria-label="Age group"><button type="button" data-group="child">Child</button><button type="button" data-group="adult">Adult</button><button type="button" data-group="older">Elderly</button></div>
     <div class="age" id="age-row"><label for="age">Age</label><input type="range" id="age" min="0" max="18" step="0.25" value="6"><output id="age-out" for="age"></output></div>
-    <p class="intro" id="intro"></p>
-    <div class="card3d" id="card" aria-live="polite" hidden></div>
-    <h2 id="topics-title">What changes, and why</h2>
-    <div id="topics"></div>
-    <label class="find" for="find">Find a part<input id="find" list="names" type="search" placeholder="Try femur or aorta" autocomplete="off"><datalist id="names"></datalist></label>
-  </section>
-</main>
+    <button type="button" class="btn small ask" id="talk" aria-expanded="false" aria-controls="talk-panel" hidden>Ask the guide</button>
+  </div>
+</section>
+
+<section class="change wrap" id="changes">
+  <div class="change-head"><h2 id="topics-title">What changes, and why</h2><p class="lead" id="topics-for"></p></div>
+  <div id="topics"></div>
+</section>
+
+<section class="guess" id="guess">
+  <div class="wrap guess-grid">
+    <div class="guess-text">
+      <h2>How old is this hand?</h2>
+      <p class="lead">Cartilage does not show on an X-ray. Count the small bones in the wrist, look for gaps in the fingers, and guess.</p>
+      <div class="glass-dark guess-box">
+        <div class="guess-range"><label for="guess-age">Your guess</label><output id="guess-out" for="guess-age">6 years</output><input type="range" id="guess-age" min="0" max="18" step="1" value="6"></div>
+        <div class="guess-say" id="guess-say" aria-live="polite"><p>There is a new hand each time.</p></div>
+        <button type="button" class="btn light" id="guess-go">Check my guess</button>
+      </div>
+    </div>
+    <figure><img id="guess-img" src="/anatomy/img/xray-3.webp" width="800" height="1000" alt="X-ray look of a child’s hand" loading="lazy"><figcaption>Drawn from the 3D model, not a real X-ray. Real children differ by a year or two.</figcaption></figure>
+  </div>
+</section>
+
+<section class="index wrap" id="parts">
+  <div class="change-head"><h2 id="parts-title">Every part, by name</h2><div><label class="find" for="find">Find a part<input id="find" list="names" type="search" placeholder="Try femur or kneecap" autocomplete="off"><datalist id="names"></datalist></label></div></div>
+  <div id="part-list"></div>
+</section>
 
 <section class="notes wrap">
   <h2>How to read these models</h2>
@@ -51,10 +76,13 @@
     <div><h3>The bent back</h3><p>The older skeleton shows the forward curve that spine fractures can cause. Many older people do not have it.</p></div>
   </div>
 </section>
+
+<section class="end"><div class="end-in"><h2>Now look at a real break</h2><p>The X-ray reader marks likely breaks and shows the bones in 3D.</p><a class="btn light" href="/app">Open the X-ray reader</a></div></section>
 <footer class="wrap">
   <p>For learning only. Not a medical device. No doctor has checked this page yet.</p>
-  <p>3D models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>, simplified, recoloured, resized and cut. Lungs, windpipe and liver: a chest CT from the <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset</a>, Wasserthal et al. 2023, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, resized to fit the ribs. Body proportions are approximate. Ages: <span id="sources"></span>.</p>
+  <p>3D models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>, simplified, recoloured, resized and cut. Lungs, windpipe and liver: a chest CT from the <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset</a>, Wasserthal et al. 2023, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, resized to fit the ribs. Body proportions are approximate. Facts and ages: <span id="sources"></span>.</p>
 </footer>
+</main>
 <aside id="talk-panel" aria-label="Guide" hidden></aside>
 <script type="module" src="/anatomy/main.js"></script>
 <script type="module" src="/src/guide-alone.js"></script>

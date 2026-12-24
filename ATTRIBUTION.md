@@ -19,3 +19,5 @@
 Software in `public/vendor`, each with its licence file: three.js (MIT), MediaPipe Tasks Vision and its hand model (Apache 2.0), NiiVue (BSD 2-Clause, and the MIT-licensed packages bundled in it), dcm2niix (BSD), ONNX Runtime Web (MIT), delaunator (ISC), robust-predicates (Unlicense).
 
 Healing times and fracture codes are quoted as facts with a link to each source inside the app. The AO/OTA classification itself is not reproduced.
+
+Facts about the parts on the 3D body page (`public/anatomy/parts.js`) are written in our own words from [OpenStax Anatomy and Physiology 2e](https://openstax.org/details/books/anatomy-and-physiology-2e) (CC BY 4.0) and [AAOS OrthoInfo](https://orthoinfo.aaos.org/). Each part links to its page. The hand pictures in the age game (`public/anatomy/img/xray-*.webp`) are drawn from the 3D model above. They are not X-rays.

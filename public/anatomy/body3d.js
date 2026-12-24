@@ -8,6 +8,9 @@ import { at, HEIGHT, SITTING, CRANIUM, FACE, ARM, HAND, FOOT, HEART, BRAIN, CENT
 const V = (...a) => new THREE.Vector3(...a), smooth = THREE.MathUtils.smoothstep;
 const BONE = '#dcc89c', PICK = '#2f6fb3', PLATE = '#0f8f9c', WEAKC = new THREE.Color('#e0672c');
 const ADULT = 1714, NECK = [0, -30, 1558], NOSE = 1590, HIP = [88, -22, 889], ANKLE = [72, -22, 78], SHOULDER = [163, -25, 1392], WRIST = [255, 15, 886], BASE = [0, -30, 830];
+/** A circle on the screen, in device pixels. While its radius is above 0, parts are only drawn inside it (see lens.js). */
+export const CUT = { value: V(0, 0, 0) };
+const cutRound = (sh) => { sh.uniforms.cut = CUT; sh.fragmentShader = `uniform vec3 cut;\n${sh.fragmentShader}`.replace('void main() {', 'void main() { if (cut.z > 0. && distance(gl_FragCoord.xy, cut.xy) > cut.z) discard;'); };
 const pad = (n) => Math.ceil(n / 4) * 4;
 
 // ---------- cutting a mesh with a plane, keeping the side where n·p >= d, and closing the cut ----------
@@ -47,18 +50,21 @@ function toGeometry(g) { const o = new THREE.BufferGeometry(); o.setAttribute('p
 
 export class Body3D {
   constructor(host, on) {
-    this.host = host; this.on = on; this.models = {}; this.model = null; this.age = 30; this.group = 'adult'; this.picked = null; this.show = null; this.inside = false; this.hide = new Set();
+    this.host = host; this.on = on; this.models = {}; this.model = null; this.age = 30; this.group = 'adult'; this.picked = null; this.show = null; this.inside = false; this.area = { l: 0, r: 0, t: 92, b: 84 };
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1; host.prepend(r.domElement);
     this.scene = new THREE.Scene(); this.scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; this.scene.environmentIntensity = .36;
     this.cam = new THREE.PerspectiveCamera(26, 1, 5, 20000); this.cam.up.set(0, 0, 1); const key = new THREE.DirectionalLight(0xfff6e8, 2.2), rim = new THREE.DirectionalLight(0xbfd6e6, 1.1); key.position.set(-.6, .8, 1); rim.position.set(1, .2, -1); this.cam.add(key, rim); this.scene.add(this.cam);
     this.root = new THREE.Group(); this.scene.add(this.root);
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64); grad.addColorStop(0, 'rgba(40,56,68,.42)'); grad.addColorStop(1, 'rgba(40,56,68,0)'); g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(760, 460), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); this.floor.position.set(0, 20, -2); this.floor.visible = false; this.scene.add(this.floor);
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.dampingFactor = .1; this.ctl.enablePan = true; this.ctl.zoomToCursor = true; this.ctl.addEventListener('change', () => { this.dirty = true; }); this.ctl.addEventListener('start', () => { this.fly = null; });
     this.tag = document.createElement('div'); this.tag.className = 'tag3d'; this.tag.hidden = true; host.append(this.tag);
     let down; r.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }); r.domElement.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) this.on.pick?.(this.hit(e)); });
     new ResizeObserver(() => this.size()).observe(host); this.size();
-    const loop = (t) => { requestAnimationFrame(loop); if (this.fly) this.step(t); this.ctl.update(); if (this.dirty) { this.dirty = false; r.render(this.scene, this.cam); this.label(); } }; requestAnimationFrame(loop);
+    const loop = (t) => { requestAnimationFrame(loop); if (this.fly) this.step(t); this.ctl.update(); if (this.dirty) { this.dirty = false; r.render(this.scene, this.cam); this.lens?.draw(); this.label(); this.names?.moved(); } }; requestAnimationFrame(loop);
   }
-  size() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.r.setSize(w, h); this.cam.aspect = w / h; this.free = (h - 176) / h; this.cam.setViewOffset(w, h, 0, -4, w, h); this.cam.updateProjectionMatrix(); this.dirty = true; }
+  get busy() { return !!this.fly; }
+  size() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.r.setSize(w, h); this.cam.aspect = w / h; const { l, r, t, b } = this.area; this.free = Math.max(.3, (h - t - b) / h); this.freeW = Math.max(.3, (w - l - r - (w > 1000 ? 340 : 0)) / w); this.cam.setViewOffset(w, h, (r - l) / 2, (b - t) / 2, w, h); this.cam.updateProjectionMatrix(); this.dirty = true; }
 
   // ---------- loading ----------
   async load(name) {
@@ -105,7 +111,7 @@ export class Body3D {
     return { p: v, i };
   }
   mesh(geo, part, kind, centre) {
-    const soft = kind === 'cartilage', m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: soft ? '#6fb4c4' : kind === 'plate' ? PLATE : part.color, roughness: soft ? .25 : .58, transparent: soft, opacity: soft ? .34 : 1, depthWrite: !soft }));
+    const soft = kind === 'cartilage', m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: soft ? '#6fb4c4' : kind === 'plate' ? PLATE : part.color, roughness: soft ? .25 : .58, transparent: soft, opacity: soft ? .34 : 1, depthWrite: !soft })); m.material.onBeforeCompile = cutRound;
     m.userData = { part, kind, centre }; m.renderOrder = soft ? 3 : 1; return m;
   }
 
@@ -199,7 +205,8 @@ export class Body3D {
         mesh.visible = !!vis; mat.color.set(heat && color !== PICK ? '#ffffff' : color); if (mat.vertexColors !== !!heat) { mat.vertexColors = !!heat; mat.needsUpdate = true; } const clear = o < 1; if (mat.transparent !== clear) { mat.transparent = clear; mat.needsUpdate = true; } mat.opacity = o; mat.depthWrite = !clear; mesh.renderOrder = clear ? 3 : 1;
       }
     }
-    this.mark(); this.dirty = true;
+    this.floor.visible = this.model === 'skeleton'; if (this.S) this.floor.scale.setScalar(this.S.H / ADULT);
+    this.mark(); this.dirty = true; this.names?.later();
   }
   weakOf(p, id) { return WEAK.some((w) => (id === true || w.id === id) && (w.key ? w.key === p.key : w.tags.includes(p.tag))); }
   /** Orange where older bones break most, on the detailed adult mesh. */
@@ -217,7 +224,7 @@ export class Body3D {
     else if (s?.spot) { if (s.spot === 'ductus') { const a = byName(/Arch of aorta/), l = byName(/Left pulmonary artery/); let best = 1e9; for (let i = 0; i < a.base.length; i += 9) for (let j = 0; j < l.base.length; j += 9) { const d = Math.hypot(a.base[i] - l.base[j], a.base[i + 1] - l.base[j + 1], a.base[i + 2] - l.base[j + 2]); if (d < best) { best = d; p = V((a.base[i] + l.base[j]) / 2, (a.base[i + 1] + l.base[j + 1]) / 2, (a.base[i + 2] + l.base[j + 2]) / 2); } } } else p = V(...s.spot); p.multiplyScalar(m.group.scale.x); text = s.label; }
     this.pin = p; this.tag.textContent = text; this.tag.classList.toggle('dot', !!(s?.spot && !this.picked));
   }
-  label() { const el = this.tag; if (!this.pin) { el.hidden = true; return; } const v = this.pin.clone().project(this.cam); el.hidden = v.z > 1; const w = this.host.clientWidth, x = Math.min(w - el.offsetWidth / 2 - 8, Math.max(el.offsetWidth / 2 + 8, (v.x + 1) / 2 * w)); el.style.transform = `translate(${x.toFixed(1)}px,${((1 - v.y) / 2 * this.host.clientHeight).toFixed(1)}px) translate(-50%,-50%)`; }
+  label() { const el = this.tag; if (!this.pin || (this.picked && this.names?.on)) { el.hidden = true; return; } const v = this.pin.clone().project(this.cam); el.hidden = v.z > 1; const w = this.host.clientWidth, x = Math.min(w - el.offsetWidth / 2 - 8, Math.max(el.offsetWidth / 2 + 8, (v.x + 1) / 2 * w)); el.style.transform = `translate(${x.toFixed(1)}px,${((1 - v.y) / 2 * this.host.clientHeight).toFixed(1)}px) translate(-50%,-50%)`; }
   hit(e) {
     const r = this.r.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.cam);
     const all = this.current()?.group.children.filter((m) => m.visible) ?? [], hits = ray.intersectObjects(all, false), h = hits.find((x) => x.object.material.opacity > .3) ?? null; return h && { part: h.object.userData.part, centre: h.object.userData.centre };
@@ -229,7 +236,7 @@ export class Body3D {
   frame(side, parts, room = 1.04, box) {
     const m = this.current(); if (!m) return; const b = box ?? this.boxOf(parts?.length ? parts : m.parts); if (b.isEmpty()) return;
     const d = { front: V(0, 1, .06), back: V(0, -1, .06), left: V(-1, 0, .06), right: V(1, 0, .06), top: V(0, .5, 1) }[side] ?? this.cam.position.clone().sub(this.ctl.target), c = b.getCenter(V()), s = b.getSize(V()); d.normalize();
-    const f = Math.tan(this.cam.fov * Math.PI / 360), wide = Math.abs(d.x) > .7 ? s.y : s.x, tall = Math.abs(d.z) > .7 ? s.y : s.z, deep = Math.abs(d.x) > .7 ? s.x : s.y; let dist = Math.max(tall / f / this.free, wide / f / this.cam.aspect, 40 / f) / 2 * room + deep / 2;
+    const f = Math.tan(this.cam.fov * Math.PI / 360), wide = Math.abs(d.x) > .7 ? s.y : s.x, tall = Math.abs(d.z) > .7 ? s.y : s.z, deep = Math.abs(d.x) > .7 ? s.x : s.y; let dist = Math.max(tall / f / this.free, wide / f / this.cam.aspect / this.freeW, 40 / f) / 2 * room + deep / 2;
     if ((this.model === 'heart' || this.model === 'brain') && !parts) { dist /= m.group.scale.x; } // keep the adult distance, so a child's organ looks smaller
     this.go(c, c.clone().addScaledVector(d, dist));
   }

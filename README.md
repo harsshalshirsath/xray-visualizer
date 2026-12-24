@@ -36,6 +36,9 @@ Then open http://localhost:8765. It needs Node.js 22.
 
 - A skeleton, heart, brain and organs to turn, with a child, adult and elderly version, and what affects each and why.
 - The child runs from birth to 18: growth plates, growth centres, wrist bones, kneecap, teeth and the soft spot appear and close at rounded published ages. The shapes are one adult's, resized and cut, so they are an illustration.
+- Names stand beside the model with a line to each part, and smaller parts get names as you zoom in (`names.js`). Choosing a part shows what it is, what it connects to and how it breaks or changes, with sources (`parts.js`).
+- A glass lens can be dragged over the model (`lens.js`). Over bones it shows an X-ray look drawn from the 3D shapes, not a film. Over the heart and brain it takes away the outer wall.
+- “Watch a child grow” plays birth to 18, and “How old is this hand?” is a guessing game with eight drawn hands.
 - The texts, ages and sources are in `public/anatomy/ages.js`. The 3D is in `body3d.js`.
 - `window.anatomy` moves the page from code: `show({ model, group, age })`, `topic(title)`, `highlight(name)`, `view(side)`, `turn(degrees)`, `zoom(times)`, `inside(on)`, `clear()`, `state()`, `topics()`, `parts()`. `anatomy.place` is the same page as a place for the talking guide, which opens from *Ask the guide*. An `anatomy-ready` event fires when the first model is shown.
 
