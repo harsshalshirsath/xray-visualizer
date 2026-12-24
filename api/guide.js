@@ -80,10 +80,12 @@ async function decide(b) {
   await sql('UPDATE notes SET status = ?, text = ? WHERE id = ?', b.status, text, b.id); taught.at = 0; return answer({ saved: true });
 }
 
+let checked; const works = () => checked ??= sql('SELECT 1 AS one').then(() => 'works', (e) => { console.error(e.message); setTimeout(() => { checked = null; }, 60000).unref(); return e.status ? `refused (${e.status})` : 'no answer'; });
 const failed = (e) => { console.error(e.message); return answer({ error: e.status === 429 ? 'The free answers for today are used up. They start again at midnight UTC.' : 'The guide’s AI service did not answer.' }, e.status === 429 ? 429 : 502); };
 export async function GET(request) {
   if (!ours(request)) return answer({ error: 'Not allowed.' }, 403); const want = new URL(request.url, 'http://localhost').searchParams.get('want');
-  if (want === 'status') return answer({ ai: ready, notes: ready && !!OWNER });
+  // The last two say what is missing when the corrections are off.
+  if (want === 'status') return answer({ ai: ready, notes: ready && !!OWNER, ownerKey: OWNER ? 'set' : process.env.OWNER_KEY ? 'too short' : 'missing', database: ready ? await works() : 'not set up' });
   if (want !== 'notes') return answer({ error: 'Bad request.' }, 400); if (tooMany(request, 'owner', 20)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); if (!isOwner(request)) return answer({ error: 'That key is not right.' }, 401); if (!ready) return answer({ error: 'The database is not set up yet.' }, 503);
   try { return answer({ notes: (await sql('SELECT * FROM notes ORDER BY id DESC LIMIT 1000')).map((n) => ({ ...n, about: JSON.parse(n.about) })) }); } catch (e) { return failed(e); }
 }
