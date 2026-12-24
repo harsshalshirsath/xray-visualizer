@@ -278,7 +278,7 @@ async function processOne() {
   if (best === 'shoulder' && f.eye) {
     show('This is a shoulder or upper arm film. Placing the upper arm bone.'); let r = null; try { const { upperArm } = await import('./arm.js'); r = await within(upperArm({ view: f.v, joints: f.eye.joints, bones: metaFor('upper'), run: search }), 120, 'The upper arm fit'); } catch (e) { console.error(e); } if (!live()) return;
     let more = null; if (r?.good) { show('This is a shoulder or upper arm film. Placing the shoulder blade and collarbone.'); try { const { besideArm } = await import('./beside.js'); ({ r, beside: more } = await within(besideArm({ r, bone: B.meta.humerus, settle: (placement, mirror, mm) => work({ job: 'settle', bone: slim(B.meta.humerus), placement, mirror, mm, cutAt: null, gray: f.v.gray, w: f.v.width, h: f.v.height }), match: matchBeside('girdle') }), 90, 'The shoulder blade fit')); } catch (e) { console.error(e); } if (!live()) return; }
-    if (r?.good) { S.part = 'upper'; S.turned = more?.view ?? null; Object.assign(S, { placements: { ...r.placements, ...(more ? placeBeside(more, r.mmPerPx) : {}) }, mirror: r.mirror, read: { votes, joints: f.eye.joints, shoulder: true, score: r.score, fit: r.fit } }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); if (live()) report(cut, false, false, r.weak); return; }
+    if (r?.good) { S.part = 'upper'; S.turned = more?.view ?? null; Object.assign(S, { placements: { ...r.placements, ...(more ? placeBeside(more, r.mmPerPx) : {}) }, mirror: r.mirror, read: { votes, joints: f.eye.joints, shoulder: true, score: r.score, fit: r.fit } }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = [...await brokenCollar(), ...await cutFinds()]; if (live()) report(cut, false, false, r.weak); return; }
   }
   if (PART_WORD[best]) return noMatch(best, votes, f.part.fine);
   // Direction of the limb, from the hand if there is one, else from the way up the film is.
@@ -316,7 +316,7 @@ async function processOne() {
     let r = null; for (const J of tries) { const q = await wholeLeg({ view: f.v, joints: J, bones: metaFor('limb'), run }); if (!live()) return; if (q && (!r || q.rank > r.rank)) { r = q; at = J; } } S.read = { votes, joints: at, whole: true, score: r?.score, low: r?.low, parts: r?.parts, fit: r?.fit};
     const weak = !!at[0]?.weak; if (r && r.score >= (weak ? 1.4 : 1.1) && r.on >= 0.2 && r.low >= 0.7) {
       if (r.placements.femur) { const { scout } = await import('./scout.js'); S.read.view = await within(legView(scout, f.v, f.eye), 40, 'The view reader').catch(() => 'unsure'); if (!live()) return; }
-      S.part = r.placements.femur ? 'limb' : 'leg'; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; if (S.read.view === 'front') seatKneecap(true); film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); const sure = !weak && r.score >= 1.35 && r.low >= 1.1; if (live()) report(cut, sure, false, !sure); return;
+      S.part = r.placements.femur ? 'limb' : 'leg'; Object.assign(S, { placements: r.placements, mirror: r.mirror }); legSide(); S.film.mmPerPx = f.v.spacing ?? r.mmPerPx; if (S.read.view === 'front') seatKneecap(true); film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = [...await slidThigh(), ...await cutFinds()]; const sure = !weak && r.score >= 1.35 && r.low >= 1.1; if (live()) report(cut, sure, false, !sure); return;
     }
     await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), low = !saw('knee') && (saw('ankle') || fine.foot > fine.leg); noFit(saw('knee') ? 'a knee' : low ? 'an ankle or foot' : 'a leg', 'leg', low ? 'foot' : 'leg'); return;
   }
@@ -360,7 +360,7 @@ async function processOne() {
         if (a?.score >= 1.5) { r = a; good = true; Object.assign(S.read, { wrist: W.sum, score: a.score, lead: a.lead, fit: a.fit }); }
         else if (b?.good) {
           S.part = 'forearm'; Object.assign(S, { placements: b.placements, mirror: b.mirror }); Object.assign(S.read, { wrist: W.sum, score: b.score, apart: true }); legSide(); S.film.mmPerPx = f.v.spacing ?? b.mmPerPx; film.focus = null; film.fit(); sync();
-          for (const [bone, c] of Object.entries(b.cuts)) { const fr = { bone, line: c.line, across: 0, apart: 0, depth: 0, turn: +c.turn.toFixed(1), tilt: 0, slope: 0, seed: 3 + S.fractures.length, auto: true, read: false }, k = basis(fr); fr.across = +(c.shift[0] * k.t[0] + c.shift[1] * k.t[1]).toFixed(1); fr.apart = +(c.shift[0] * k.n[0] + c.shift[1] * k.n[1]).toFixed(1); S.fractures.push(fr); }
+          for (const [bone, c] of Object.entries(b.cuts)) movedBreak(bone, c);
           for (const q of B) { const mid = (c, i) => c.line.reduce((t, p) => t + p[i], 0) / c.line.length, far = (c) => Math.hypot(mid(c, 0) - (q.x0 + q.x1) / 2, mid(c, 1) - (q.y0 + q.y1) / 2); q.cut = Object.entries(b.cuts).sort((m, n) => far(m[1]) - far(n[1]))[0][0]; const fr = S.fractures.find((x) => x.bone === q.cut); fr.zone = Math.max(fr.zone ?? 0, 0.8 * Math.max(q.x1 - q.x0, q.y1 - q.y0) * S.film.mmPerPx); fr.hint ||= mayShatter(q); } S.active = 0; sync(); rebuild(); select(S.fractures[0].bone); S.panel = 'break'; setView('film'); ui(); await finds(); if (live()) report(S.fractures, false, false, true); return;
         }
       }
@@ -427,11 +427,36 @@ function moved(key, pt, back = false) {
   }
   return sceneToFilm(S.film, p);
 }
+// A break whose two pieces were each placed on the film. c: line, turn in degrees and shift in mm.
+function movedBreak(bone, c) {
+  const fr = { bone, line: c.line, across: 0, apart: 0, depth: 0, turn: +c.turn.toFixed(1), tilt: 0, slope: 0, seed: 3 + S.fractures.length, auto: true, read: false }, k = basis(fr); fr.across = +(c.shift[0] * k.t[0] + c.shift[1] * k.t[1]).toFixed(1); fr.apart = +(c.shift[0] * k.n[0] + c.shift[1] * k.n[1]).toFixed(1); S.fractures.push(fr); return fr;
+}
+// A thigh bone broken above the knee, with the knee end turned away and slid past the shaft. Used only when turning
+// the knee end fits the film clearly better.
+async function slidThigh() {
+  const key = 'femur', p = S.placements[key], L = (S.finds ?? []).filter((q) => q.sure >= LIKELY && boneUnder(q) === key && !nearHip(q)), token = S.token; if (!p || L.length !== 1) return [];
+  const r = await within(work({ job: 'slid', bone: slim(metaFor()[key]), placement: { P: p.P, D: p.D, w: 1 }, boxes: L, mirror: S.mirror, mm: S.film.mmPerPx, gray: S.gray, w: S.film.width, h: S.film.height }), 60, 'The search for moved pieces').catch((e) => { console.error(e); return null; }); if (S.token !== token) return [];
+  S.read.slid = r && [r.low.was, r.low.s, r.up.s, r.up.turn].map((v) => +v.toFixed(2)); if (!r || r.low.s < 0.9 || r.low.s - r.low.was < 0.35 || r.up.s < 1.3) return [];
+  S.read.view = 'unsure'; S.placements[key] = { ...r.up.placement, below: Math.max(0, r.up.placement.D[1] - r.low.placement.D[1]) }; const fr = movedBreak(key, r.up); fr.zone = Math.max(L[0].x1 - L[0].x0, L[0].y1 - L[0].y0) * S.film.mmPerPx; fr.hint = mayShatter(L[0]); L[0].cut = key; sync(); rebuild([key]); S.active = 0; select(key); S.panel = 'break'; setView('film'); ui(); return [fr];
+}
+// How well both pieces of a broken collarbone must follow the film before they are shown.
+const COLLAR = 1;
+// A broken collarbone on a shoulder film. Its two pieces are placed on their own, because they rarely stay in line.
+async function brokenCollar() {
+  const key = 'clavicle', hum = S.placements.humerus, L = (S.finds ?? []).filter((q) => q.sure >= LIKELY && q.bone === key), token = S.token; if (!hum || L.length !== 1) return [];
+  const [{ map }, { frame }] = await Promise.all([import('./foot.js'), import('./longbones.js')]), mm = S.film.mmPerPx, b = B.meta.humerus, f = frame(b, hum, S.mirror, mm), [x, y] = b.head, head = [f.ax * x + f.bx * y + f.tx, f.ay * x + f.by * y + f.ty], views = {}, lies = {};
+  // A view from 45 degrees shortens the bone so much that it fits anything.
+  for (const v of S.turned ? [S.turned] : Object.keys(B.meta[key].views).filter((v) => !v.startsWith('45'))) { const q = besideBone(key, v), m = map([0, 0, Math.PI / 2, 1 / mm, 1], S.mirror), [X, Y] = q.at; views[v] = slim(q.meta); lies[v] = placeBeside({ view: v, maps: { [key]: { ...m, tx: head[0] - m.ax * X - m.bx * Y, ty: head[1] - m.ay * X - m.by * Y } } }, mm)[key]; }
+  const [l] = Object.values(lies); if ((l.P[0] - l.D[0]) * ((L[0].x0 + L[0].x1) / 2 - head[0]) <= 0) return [];
+  const r = await within(work({ job: 'collar', views, placement: lies, boxes: L, mirror: S.mirror, mm, joint: { head, ...(S.turned ? { sizes: [1, 1.1] } : {}) }, gray: S.gray, w: S.film.width, h: S.film.height }), 60, 'The collarbone fit').catch((e) => { console.error(e); return null; }); if (S.token !== token) return [];
+  S.read.collar = r && { view: r.view, s: [r.s, r.inner, r.outer].map((v) => +v.toFixed(2)), size: r.size, off: Math.round(r.off), turn: r.turn, shift: r.shift.map(Math.round) }; if (!r || Math.min(r.inner, r.outer) < COLLAR) return [];
+  S.turned = r.view; S.placements[key] = r.placement; const fr = movedBreak(key, r); fr.zone = Math.max(L[0].x1 - L[0].x0, L[0].y1 - L[0].y0) * mm; fr.hint = mayShatter(L[0]); L[0].cut = key; sync(); rebuild(); S.active = S.fractures.length - 1; select(key); S.panel = 'break'; setView('film'); ui(); return [fr];
+}
 // Likely breaks are cut into the 3D bones. Marks that overlap along one bone are one break. A sideways step seen in the shaft sets the place more exactly.
 async function cutFinds(step) {
   if (S.part === 'foot' && S.roll === 90) return []; // from the side the long bones of the foot lie over each other
   const token = S.token, out = []; showFilm('front');
-  const list = []; for (const q of (S.finds ?? []).filter((x) => x.sure >= LIKELY).slice(0, 8)) {
+  const list = []; for (const q of (S.finds ?? []).filter((x) => x.sure >= LIKELY && !x.cut).slice(0, 8)) {
     const g = 6 / S.film.mmPerPx, hit = step && step.at[0] > q.x0 - g && step.at[0] < q.x1 + g && step.at[1] > q.y0 - g && step.at[1] < q.y1 + g, key = hit ? step.bone : boneUnder(q);
     if (!key || (key === 'femur' && nearHip(q)) || (key === 'humerus' && nearShoulder(q))) continue;
     const at = hit ? step.at : [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2], p = S.placements[key], v = [p.D[0] - p.P[0], p.D[1] - p.P[1]], l = Math.hypot(...v), along = ((at[0] - p.P[0]) * v[0] + (at[1] - p.P[1]) * v[1]) / l, half = ((q.x1 - q.x0) * Math.abs(v[0]) + (q.y1 - q.y0) * Math.abs(v[1])) / l / 2;

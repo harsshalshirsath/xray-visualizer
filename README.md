@@ -48,6 +48,8 @@ Then open http://localhost:8765. It needs Node.js 22.
 | Naming the broken bone | A second trained model names the bone at each mark: right on 215 of 258 hospital breaks kept out of training. It mixes up radius and ulna, and tibia and fibula. If it is not sure, two names are shown |
 | Several breaks and shattered bones | Each likely break in a bone is cut. On long bones a third model hints that a break may be shattered: 35 of the 50 it flagged were, and it found 35 of 88, on 197 breaks from places it never saw, judged by eye. The user decides. The loose pieces are an illustration, not read from the film |
 | Forearm with moved pieces | Each piece is placed on its own. On most such films no safe match is found, and standard bones are shown and labelled |
+| Thigh bone slid past itself | The knee end and the shaft are each placed on the film. Worked on the one such film tried. It moved nothing on 12 other leg films, but only 2 of those got as far as this step |
+| Broken collarbone | On a shoulder film with one likely break in it, the inner and outer piece are each placed, and the size is estimated. Worked on the one film tried, so expect misses. Small splinters are not shown |
 | Thigh bone in three pieces | Each piece is found on the film and placed in 3D. Worked on the one such film tried, and was not triggered wrongly on 449 other X-rays |
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
 | Two views in one picture | Can be split into front and side view |

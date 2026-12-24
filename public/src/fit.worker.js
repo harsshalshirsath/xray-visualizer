@@ -1,10 +1,11 @@
-import { placeByTaps, fitLong, settle, seekPiece, resize } from './longbones.js';
+import { placeByTaps, fitLong, settle, seekPiece, seekLower, seekUpper, resize } from './longbones.js';
 import { fitHand, snapBones } from './register.js';
 import { fitFoot } from './foot.js';
 import { fitPieces } from './pieces.js';
 import { fitJoint } from './joint.js';
 import { fitElbow } from './elbow.js';
 import { fitApart } from './apart.js';
+import { fitCollar } from './collar.js';
 // A displaced forearm break: the same sideways step, in the same place, clearly, in at least five of the six
 // best placements. On leg films this gave false alarms, so it is used only where the hand anchors the fit.
 function vote(seen, mm) {
@@ -26,6 +27,8 @@ self.onmessage = ({ data: { id, job, bones, template, landmarks, state, keys, gr
       if (r) { r.mmPerPx *= k; for (const p of Object.values(r.placements)) { p.P = up(p.P); p.D = up(p.D); } for (const c of Object.values(r.cuts)) c.line = c.line.map(up); }
       self.postMessage({ id, result: r }); return;
     }
+    if (job === 'slid') { const low = seekLower(bone, placement, boxes[0], g, w, h, mirror, mm), up = low && seekUpper(bone, low.placement, boxes[0], g, w, h, mirror, mm, true); self.postMessage({ id, result: up && { low, up } }); return; }
+    if (job === 'collar') { self.postMessage({ id, result: fitCollar(views, placement, g, w, h, { box: boxes[0], mirror, mm, ...joint }) }); return; }
     if (job === 'elbow') { self.postMessage({ id, result: fitElbow(views, g, w, h, joint) }); return; }
     if (job === 'joint') { self.postMessage({ id, result: fitJoint(views, g, w, h, joint) }); return; }
     if (job === 'pieces') { self.postMessage({ id, result: fitPieces(bone, g, w, h, { spacing, boxes }) }); return; }
