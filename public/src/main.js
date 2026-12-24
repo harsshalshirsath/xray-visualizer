@@ -595,9 +595,15 @@ function afterPlace(good) {
 function hand(h) { if (h !== S.hand) dropBeside(); S.hand = h; if (['thigh', 'limb', 'upper'].includes(S.part)) S.mirror = h === 'L' ? -1 : 1; if (S.part === 'elbow' && !S.turned) S.mirror = h === 'L' ? 1 : -1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
 
 const workers = []; let wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
-function work(msg, onProgress, lane = 0) {
+function work(msg, onProgress, lane = 0, again = true) {
   const worker = workers[lane] ??= new Worker(new URL('./fit.worker.js', import.meta.url), { type: 'module' }), id = ++wid;
-  return new Promise((ok, no) => { const h = ({ data }) => { if (data.id !== id) return; if (data.progress !== undefined) return onProgress?.(data.progress); worker.removeEventListener('message', h); data.error ? no(new Error(data.error)) : ok(data.result); }; worker.addEventListener('message', h); worker.addEventListener('error', (e) => no(e), { once: true }); worker.postMessage({ id, ...msg }); });
+  return new Promise((ok, no) => {
+    const end = () => { worker.removeEventListener('message', h); worker.removeEventListener('error', bad); };
+    const h = ({ data }) => { if (data.id !== id) return; if (data.progress !== undefined) return onProgress?.(data.progress); end(); data.error ? no(new Error(data.error)) : ok(data.result); };
+    // A worker whose file did not load never answers. It is started once more.
+    const bad = (e) => { end(); if (workers[lane] === worker) workers[lane] = undefined; worker.terminate(); again && !e.message ? ok(work(msg, onProgress, lane, false)) : no(e); };
+    worker.addEventListener('message', h); worker.addEventListener('error', bad); worker.postMessage({ id, ...msg });
+  });
 }
 
 // ---------- the break ----------
