@@ -8,7 +8,10 @@ const flip = ({ gray, width: w, height: h }) => { const g = new Uint8ClampedArra
 // Reads the film and its mirror image. The mirror image adds joints. It changes the body part only
 // if the first answer is unsure and saw no joint, while the mirror image clearly shows one.
 export async function readTwice(scout, v) {
-  const [a, b] = await Promise.all([scout(v.gray, v.width, v.height), scout(flip(v).gray, v.width, v.height)]), mean = (p, q) => Object.fromEntries(Object.keys(p).map((k) => [k, (p[k] + q[k]) / 2])), all = mean(a.all, b.all), joints = a.joints.map((q) => ({ ...q })), sure = a.sure >= 0.6 || a.joints[0]?.sure >= 0.3 || !(b.joints[0]?.sure >= 0.7), top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1])[0];
+  const [p, q] = await Promise.allSettled([scout(v.gray, v.width, v.height), scout(flip(v).gray, v.width, v.height)]);
+  // One look is enough when the other is not answered.
+  if (p.status !== 'fulfilled' && q.status !== 'fulfilled') throw p.reason; if (q.status !== 'fulfilled') return p.value; if (p.status !== 'fulfilled') return { ...q.value, joints: q.value.joints.map((j) => ({ ...j, x: v.width - j.x })) };
+  const a = p.value, b = q.value, mean = (p, q) => Object.fromEntries(Object.keys(p).map((k) => [k, (p[k] + q[k]) / 2])), all = mean(a.all, b.all), joints = a.joints.map((q) => ({ ...q })), sure = a.sure >= 0.6 || a.joints[0]?.sure >= 0.3 || !(b.joints[0]?.sure >= 0.7), top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1])[0];
   for (const q of b.joints) {
     const x = v.width - q.x, o = joints.find((r) => r.joint === q.joint && Math.hypot(r.x - x, r.y - q.y) < 0.1 * Math.max(v.width, v.height));
     if (!o) { joints.push({ ...q, x }); continue; } const t = o.sure + q.sure; o.x = (o.x * o.sure + x * q.sure) / t; o.y = (o.y * o.sure + q.y * q.sure) / t; o.sure = Math.max(o.sure, q.sure);

@@ -169,12 +169,13 @@ function partName({ part, fine }) {
   if (!fine) return { ...REGION_WORD }[part]; if (part === 'other') return FINE_WORD[topOf(fine, ['neck', 'spine', 'skull'])];
   if (part === 'arm') return fine.elbow > fine.hand ? 'elbow or forearm' : 'hand, wrist or forearm'; if (part === 'leg') return fine.foot > fine.leg ? 'ankle or foot' : 'leg or knee'; return REGION_WORD[part];
 }
+const unmatched = (t) => S.lost?.n ? 'The X-ray reader stopped answering before the bones could be matched' : t, again = () => S.lost?.n ? [['Try again', autoProcess, true]] : [];
 async function readPart(v) {
-  let part, eye = null; const small = findPart(v.gray, v.width, v.height);
-  // The trained reader decides. The small one gives the way up, and stands in if the other cannot load.
-  try { const { scout } = await import('./scout.js'); const { readTwice } = await import('./leg.js'); eye = await within(readTwice(scout, v), 120, 'The body part reader'); } catch (e) { console.error(e); }
-  try { part = await within(small, 60, 'The part finder'); } catch (e) { if (!eye) throw e; part = { turn: 0 }; }
-  if (eye) part = { ...part, all: eye.all, part: eye.region, sure: eye.sure, fine: eye.parts }; return { part, eye };
+  let part; const small = findPart(v.gray, v.width, v.height);
+  // The trained reader decides. The small one only gives the way up: its guess of the part is too weak to stand in, so without the reader this fails and the user can try again.
+  small.catch(() => {}); const { scout } = await import('./scout.js'), { readTwice } = await import('./leg.js'), eye = await within(readTwice(scout, v), 120, 'The body part reader');
+  try { part = await within(small, 60, 'The part finder'); } catch (e) { console.error(e); part = { turn: 0 }; }
+  part = { ...part, all: eye.all, part: eye.region, sure: eye.sure, fine: eye.parts }; return { part, eye };
 }
 // Several films on one picture: each one is read on its own, and any of them can then be opened in 3D.
 async function processMany() {
@@ -195,11 +196,12 @@ function backToAll() { const O = S.opened.all; S.token = {}; reset(O.img); S.ope
 
 async function processOne() {
   if (!S.gray) { $('#file').click(); return; } const O = S.opened ?? { views: [{ gray: S.gray, width: S.film.width, height: S.film.height, spacing: S.spacing }] }, token = S.token = {}, live = () => S.token === token;
+  const { lost } = await import('./scout.js'); if (!live()) return; lost.n = 0; S.lost = lost;
   let step = 0; const show = (t) => { if (!live()) return; say(t, [], false, step); guide(t); }, prog = (a, b) => (p) => live() && progress(step = a + (b - a) * p);
   film.setMode('view'); show('Looking at the X-ray to see which part of the body it shows. The first time takes longer, because the reader has to load.');
   // Breaks are looked for from the start, while the part is read.
   const views = O.views.map((v) => { const q = { v, hand: null, found: within(findBreaks(v), 120, 'The break finder').catch((e) => { console.error(e); return null; }) }; return q; });
-  try { await Promise.all(views.map(async (q) => Object.assign(q, await readPart(q.v)))); if (!live()) return; } catch (e) { console.error(e); if (live()) say('The body part reader could not be loaded. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
+  try { await Promise.all(views.map(async (q) => Object.assign(q, await readPart(q.v)))); if (!live()) return; } catch (e) { console.error(e); if (live()) say('The X-ray reader did not answer, so this X-ray was not read. Check the connection and try again.', [['Try again', autoProcess, true]], true); return; }
   const readHand = async (q, i) => { if (q.asked) return; q.asked = true; try { const { findHand } = await import('./landmarks.js'), hand = await within(findHand(q.v.gray, q.v.width, q.v.height, prog(0.3 + i * 0.1, 0.4 + i * 0.1)), 120, 'The hand finder'); q.hand = hand?.votes < 8 ? null : hand; } catch (e) { console.error(e); } };
   // One picture cut in two must show the same part twice. If not, it was one film after all.
   if (O.cut && views.length > 1 && views[0].part.part !== views[1].part.part) { for (const [i, q] of views.entries()) await readHand(q, i); if (!live()) return; if (!views.every((q) => q.hand)) { S.opened = { ...O, cut: null, views: [O.img] }; reset(O.img); S.opened = { ...O, cut: null, views: [O.img] }; return processOne(); } }
@@ -308,7 +310,7 @@ async function processOne() {
 }
 // The part is known, but the bones do not lie on the film. Wrong bones would mislead, so none are shown.
 function noFit(what, part, kind) {
-  const O = S.opened; S.part = part; sync(); say(`This ${S.partSure >= 0.6 ? 'is' : 'may be'} <b>${what}</b> film. ${findText()} The bones could not be matched to it closely enough, so the 3D shows standard bones of this part.`, [[part === 'hand' ? 'Place by hand' : 'Tap the bone ends', () => part === 'hand' ? manual(part) : askEnds(part)], ['It is another part', () => askPart(O?.img, O?.file)], ...backButton()], true);
+  const O = S.opened; S.part = part; sync(); say(`This ${S.partSure >= 0.6 ? 'is' : 'may be'} <b>${what}</b> film. ${findText()} ${unmatched('The bones could not be matched to it closely enough')}, so the 3D shows standard bones of this part.`, [...again(), [part === 'hand' ? 'Place by hand' : 'Tap the bone ends', () => part === 'hand' ? manual(part) : askEnds(part)], ['It is another part', () => askPart(O?.img, O?.file)], ...backButton()], true);
   standard(kind); ui();
 }
 const backButton = () => S.opened?.all ? [['Back to all X-rays', backToAll]] : [];
@@ -390,7 +392,7 @@ function correct() {
 function noMatch(part, votes, fine) {
   const sure = votes[part], next = topOf(votes, Object.keys(votes).filter((k) => k !== part)), word = (k) => k === 'other' && fine ? FINE_WORD[topOf(fine, ['neck', 'spine', 'skull'])] : REGION_WORD[k];
   const to = part === 'chest' ? [['Open a named chest in 3D', async () => { await setTab('scan'); scan.open('chest'); }]] : [['Open the named skeleton in 3D', () => { setMode('advanced'); setTab('body'); }]];
-  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${word(part)}</b> film${sure < 0.6 && next ? `, or a ${word(next)} film` : ''}. ${findText()} ${part === 'hip' || part === 'shoulder' ? 'The bones could not be matched to this film' : 'The app cannot match this part to a film yet'}, so the 3D shows standard bones.`, [...to, ['It is another part', () => askPart(S.opened?.img, S.opened?.file)], ...backButton()], true); standard(part === 'other' ? topOf(fine ?? { skull: 1 }, ['neck', 'spine', 'skull']) : part); ui();
+  say(`This ${sure > 0.7 ? 'looks' : 'may look'} like a <b>${word(part)}</b> film${sure < 0.6 && next ? `, or a ${word(next)} film` : ''}. ${findText()} ${part === 'hip' || part === 'shoulder' ? unmatched('The bones could not be matched to this film') : 'The app cannot match this part to a film yet'}, so the 3D shows standard bones.`, [...again(), ...to, ['It is another part', () => askPart(S.opened?.img, S.opened?.file)], ...backButton()], true); standard(part === 'other' ? topOf(fine ?? { skull: 1 }, ['neck', 'spine', 'skull']) : part); ui();
 }
 
 // ---------- the Process buttons ----------
