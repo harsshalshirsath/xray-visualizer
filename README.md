@@ -56,7 +56,7 @@ To switch on the AI and the corrections, set these in Vercel (Settings, Environm
 
 The model is Gemma 4 26B (`GUIDE_MODEL` changes it). The free plan gives 10,000 "neurons" a day and stops there, it does not charge.
 
-A new 3D section joins the guide with `window.xv.guide.add(place)`. The functions of a place are listed at the top of `public/src/guide-places.js`. Mark its 3D box with `data-guide-view`.
+A new 3D section joins the guide with `window.xv.guide.add(place)`. The functions of a place are listed at the top of `public/src/guide-places.js`. Mark its 3D box with `data-guide-view`. A page without the X-ray app loads `src/guide-alone.js`, which says what the page needs.
 
 ## What works, and what does not yet
 

@@ -6,7 +6,7 @@
 //   chosen()        id of the selected part, or null
 //   note(id)        one or two sentences about a part, or ''
 //   facts()         plain lines of text for the AI: what is open, what is known about it
-//   show(id), only(id), hide(id), all(), view(to), break(), names(on), spread(on), reset()   may be missing
+//   show(id), only(id), hide(id), all(), view(to), break(), names(on), spread(on), reset(), open(id), tips   may be missing
 //   camera()        { cam, target, moved() } for turning and zooming
 import * as THREE from 'three';
 import { boneInfo } from './info.js';
@@ -72,7 +72,7 @@ export async function openPlace(xv, id) {
   for (let i = 0; i < 100 && !(xv.scan.scan?.id === id && (!xv.scan.scan.parts || xv.scan.pv.parts.length)); i++) await new Promise((r) => setTimeout(r, 100));
 }
 // Named parts that are not in the open view, so that "show the mitral valve" works from anywhere.
-let index; export const elsewhere = () => index ??= Promise.all([['heart', 'scans/heart.json'], ['brain', 'scans/brain.json'], ['teeth', 'scans/teeth.json'], ['body', 'body/body.json']].map(async ([place, u]) => (await (await fetch(u)).json()).parts.map((p, i) => ({ id: `${place}:${i}`, place, at: i, name: p.name, also: p.tag })))).then((l) => l.flat()).catch(() => { index = null; return []; });
+let index; export const elsewhere = () => index ??= Promise.all([['heart', 'scans/heart.json'], ['brain', 'scans/brain.json'], ['teeth', 'scans/teeth.json'], ['body', 'body/body.json']].map(async ([place, u]) => (await (await fetch(new URL(`../${u}`, import.meta.url))).json()).parts.map((p, i) => ({ id: `${place}:${i}`, place, at: i, name: p.name, also: p.tag })))).then((l) => l.flat()).catch(() => { index = null; return []; });
 
 // ---------- moving any of the cameras ----------
 

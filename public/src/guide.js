@@ -11,10 +11,11 @@ const OWN = 'I can’t advise on your own injury or treatment. Please have a doc
 const HELP = 'You can ask me about any bone or part you see, or what is wrong on this X-ray. You can also tell me what to do with the 3D view. For example: turn it left, show the ulna, zoom in, or open the heart.';
 
 export class Guide {
-  constructor(xv) {
-    this.xv = xv; this.places = [xrayPlace(xv), scanPlace(xv), bodyPlace(xv)]; this.past = []; this.sound = keep.get('guide-sound') !== 'off'; this.has = { ai: false, notes: false };
+  // xv: the app. Left out on a page of its own, such as the anatomy page, which only adds its place (see guide-alone.js).
+  constructor(xv = null) {
+    this.xv = xv; this.places = xv ? [xrayPlace(xv), scanPlace(xv), bodyPlace(xv)] : []; this.past = []; this.sound = keep.get('guide-sound') !== 'off'; this.has = { ai: false, notes: false };
     this.box = $('#talk-panel'); this.button = $('#talk'); this.button.hidden = false; this.button.onclick = () => this.toggle(); this.build();
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.box.hidden && !document.querySelector('dialog[open]') && $('#dash').hidden) this.toggle(false); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.box.hidden && !document.querySelector('dialog[open]') && ($('#dash')?.hidden ?? true)) this.toggle(false); });
     for (const t of ['pointerdown', 'wheel']) addEventListener(t, (e) => { if (e.target.closest?.('.stage')) halt(); }, { passive: true, capture: true }); // the visitor's own hand wins over a turning view
     addEventListener('pagehide', () => this.hush());
   }
@@ -73,15 +74,18 @@ export class Guide {
   }
   // A part that is only in another view: open that view and show it there.
   async far(name) {
-    const all = await elsewhere(), here = this.place?.id === 'scan' ? this.xv.scan?.scan?.id : this.place?.id, p = findPart(name ?? '', all.filter((x) => x.place !== here)); if (!p) return null;
-    if (await openPlace(this.xv, p.place) === false) return null; const at = this.place, q = at?.parts()[p.at]; if (!q) return null; at.show(q.id); this.tips(); this.inView(); return `This is the ${low(q.name)}. ${brief(at.note(q.id))}`.trim();
+    const all = await elsewhere(), here = this.place?.id === 'scan' ? this.xv?.scan?.scan?.id : this.place?.id, p = findPart(name ?? '', all.filter((x) => x.place !== here)); if (!p) return null;
+    if (await this.goTo(p.place) === false) return null; const at = this.place, L = at?.parts() ?? [], q = L[p.at]?.name === p.name ? L[p.at] : findPart(p.name, L); if (!q) return null; at.show(q.id); this.tips(); this.inView(); return `This is the ${low(q.name)}. ${brief(at.note(q.id))}`.trim();
   }
+
+  // Without the app, the page's own place opens what it can and gives back false for the rest.
+  async goTo(id) { return this.xv ? openPlace(this.xv, id) : await this.place?.open?.(id) ?? false; }
 
   // Does what was asked. Gives back what to say about it.
   async act(acts) {
     const say = []; let did = 0, missed = 0; const no = (t) => { missed++; say.push(t); }, ok = (t) => { did++; say.push(t); };
     for (const a of acts) {
-      if (a.act === 'open') { if (this.busy()) { no('A scan or X-ray is still being read. Please wait for it to finish.'); continue; } const r = await openPlace(this.xv, a.to); this.tips(); r === false ? no('I can’t open that view.') : ok(`Here is the ${{ xray: 'X-ray', body: 'whole skeleton', chest: 'chest', spine: 'spine', head: 'head and neck', heart: 'inside of the heart', 'heart-ct': 'heart and its vessels', brain: 'brain, with its regions', 'brain-mri': 'brain MRI', teeth: 'teeth and jaws' }[a.to]}.`); continue; }
+      if (a.act === 'open') { if (this.busy()) { no('A scan or X-ray is still being read. Please wait for it to finish.'); continue; } const r = await this.goTo(a.to); this.tips(); r === false ? no('I can’t open that view.') : ok(`Here is the ${{ xray: 'X-ray', body: 'whole skeleton', chest: 'chest', spine: 'spine', head: 'head and neck', heart: 'inside of the heart', 'heart-ct': 'heart and its vessels', brain: 'brain, with its regions', 'brain-mri': 'brain MRI', teeth: 'teeth and jaws' }[a.to]}.`); continue; }
       // The model names parts in words. A part of another view is shown there.
       const p = this.place, L = p?.parts() ?? [], q = a.part !== undefined && a.part !== '' ? L.find((x) => x.id === a.part || x.name === a.part) ?? findPart(String(a.part), L) : null, name = q?.name;
       if (['show', 'only', 'hide'].includes(a.act) && !q) { const f = a.act !== 'hide' && a.part && !this.busy() && await this.far(String(a.part)); f ? ok(f) : no(`I can’t find ${a.part || 'that part'} in the 3D views.`); continue; }
@@ -129,7 +133,7 @@ export class Guide {
   // ---------- corrections ----------
 
   correct(said, msg) {
-    this.listen(false); const old = this.log.querySelector('form'); old?.remove(); const f = document.createElement('form'), film = this.place?.id === 'xray' && !!this.xv.S.film; f.className = 'g-fix';
+    this.listen(false); const old = this.log.querySelector('form'); old?.remove(); const f = document.createElement('form'), film = this.place?.id === 'xray' && !!this.xv?.S.film; f.className = 'g-fix';
     f.innerHTML = `<label>What should it say or show instead?<textarea maxlength="600" rows="3" required></textarea></label>${film ? '<label class="check"><input type="checkbox">It is about the marks or bones on this X-ray</label><p class="src">Positions of the marks are sent, not the picture.</p>' : ''}<div class="row"><button class="btn primary">Send correction</button><button type="button" class="btn">Cancel</button></div><p class="src" role="status">It is checked by a person before it is used.</p>`;
     const t = f.querySelector('textarea'); t.value = said.replace(/^.*?\b(wrong|incorrect|not right|not correct|not true|correction|remember( that| this)?)\b[\s,.:]*/i, ''); f.querySelector('[type=button]').onclick = () => { f.remove(); this.input.focus(); };
     f.onsubmit = async (e) => {
