@@ -18,6 +18,7 @@ export async function chat(messages) {
 // The database is made the first time it is needed.
 let db; const open = () => db ??= (async () => {
   const found = (await call(`d1/database?name=${DB}`)).result.find((d) => d.name === DB) ?? (await call('d1/database', { name: DB })).result;
-  await call(`d1/database/${found.uuid}/query`, { sql: 'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, about TEXT NOT NULL)' }); return found.uuid;
+  await call(`d1/database/${found.uuid}/query`, { sql: 'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, about TEXT NOT NULL)' });
+  await call(`d1/database/${found.uuid}/query`, { sql: 'CREATE TABLE IF NOT EXISTS tries (id TEXT PRIMARY KEY, at TEXT NOT NULL)' }); return found.uuid;
 })().catch((e) => { db = null; throw e; });
 export async function sql(q, ...params) { const r = (await call(`d1/database/${await open()}/query`, { sql: q, params: params.map(String) })).result[0]; return Object.assign(r.results ?? [], { changes: r.meta?.changes ?? 0 }); }
