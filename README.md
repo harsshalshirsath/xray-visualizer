@@ -54,6 +54,8 @@ To switch on the AI and the corrections, set these in Vercel (Settings, Environm
 | `CLOUDFLARE_API_TOKEN` | A token with the permissions Workers AI Read, Workers AI Edit and D1 Edit |
 | `OWNER_KEY` | A long password of your own, at least 12 characters, for `/teach/` |
 
+New values only count after the next deployment. `/api/guide?want=status` then shows whether the AI and the corrections are on.
+
 The model is Gemma 4 26B (`GUIDE_MODEL` changes it). The free plan gives 10,000 "neurons" a day and stops there, it does not charge.
 
 A new 3D section joins the guide with `window.xv.guide.add(place)`. The functions of a place are listed at the top of `public/src/guide-places.js`. Mark its 3D box with `data-guide-view`. A page without the X-ray app loads `src/guide-alone.js`, which says what the page needs.
