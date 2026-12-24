@@ -98,7 +98,12 @@ anatomy.place = {
   parts: () => partsOf().map((p) => ({ id: p.name, name: p.name, also: p.tag })), chosen: () => view.picked?.part.name ?? null, note: (id) => { const t = topics().find((x) => x.show.bones?.test(id)); return t ? `${t.d} ${t.why}` : ''; },
   facts() { return [`Open now: ${this.title()}. An illustration made from one adult body, not a patient.`, TOPICS[S.model][S.group].intro, ...topics().map((t) => `${t.t}: ${t.d} Why: ${t.why}`), $('#card').hidden ? '' : `The visitor has selected: ${$('#card').innerText.replace(/\s*Clear the selection\s*/, '').replace(/\n+/g, '. ')}`].filter(Boolean).join('\n'); },
   problem: () => 'This page shows how a body changes with age. It does not look for injuries. For breaks, open the X-ray reader.', healing: () => 'Healing times are shown for breaks in the X-ray reader.',
-  show: (id) => highlight(id), all: () => anatomy.clear(), view: (to) => anatomy.view(to === 'side' ? 'right' : to), reset: () => anatomy.clear(), camera: () => ({ cam: view.cam, target: view.ctl.target, moved() { view.dirty = true; } })
+  show: (id) => highlight(id), all: () => anatomy.clear(), view: (to) => anatomy.view(to === 'side' ? 'right' : to), reset: () => anatomy.clear(), camera: () => ({ cam: view.cam, target: view.ctl.target, moved() { view.dirty = true; } }),
+  async open(id) {
+    if (id === 'xray') { location.href = '/app'; return true; }
+    const model = { body: 'skeleton', heart: 'heart', 'heart-ct': 'heart', brain: 'brain', 'brain-mri': 'brain', chest: 'organs' }[id]; if (!model) return false; await anatomy.show({ model }); return true;
+  },
+  get tips() { return S.model === 'skeleton' ? ['Show the left femur', 'Open the heart', 'Turn it around'] : ['Open the skeleton', S.model === 'heart' ? 'Open the brain' : 'Open the heart', 'Turn it around']; }
 };
 const q = new URLSearchParams(location.search); window.view3d = view;
 show({ model: TOPICS[q.get('model')] ? q.get('model') : 'skeleton', group: GROUPS[q.get('group')] ? q.get('group') : 'child', age: q.has('age') ? q.get('age') : 6 }).then(() => dispatchEvent(new Event('anatomy-ready')));

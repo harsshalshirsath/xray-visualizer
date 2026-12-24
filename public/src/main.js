@@ -699,8 +699,8 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 const ask = new Ask($('#ask'));
 // The same facts as on the card, as plain lines of text for the explanation.
-function facts() {
-  if (!S.placements) return ''; const fr = S.fractures[S.active], k = S.selected;
+function facts(k = S.selected) {
+  if (!S.placements) return ''; const fr = S.fractures[S.active];
   if (fr && (!k || k === fr.bone)) {
     const d = breakOf(fr), h = healing(fr.bone, d, S.person), i = boneInfo(fr.bone);
     return [`Bone: ${i.name}, ${d.place}`, `Break: ${d.words}${d.named ? `, ${d.named}` : ''}`, `AO/OTA location code: ${d.code}`, `Shift on the film: ${d.shift < 0.5 ? 'none' : `about ${d.shift.toFixed(0)} mm`}`, `Found by: ${fr.auto ? 'a computer model, not confirmed. ' + (fr.read ? 'Its line was read from the film by a program and can be wrong' : 'It is drawn as a straight cut, so the real pattern is not known') : 'marked by hand'}`, `Usual healing time, adult: ${rangeText(h.range)}`, `About the bone: ${i.what}`, `Look for: ${i.watch}`].join('\n');
@@ -908,6 +908,7 @@ export function caseFile() { return { part: S.part, roll: S.roll, turned: S.turn
 let drags = 0; addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { drags++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (drags && --drags <= 0) $('#drop').hidden = true; }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#drop').hidden = true; const f = [...e.dataTransfer.files]; if (f.length) openAny(f); });
 
-window.xv = { ask, get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample };
+window.xv = { ask, get scan() { return scan; }, get body() { return body; }, setTab, setMode, S, viewer, film, rebuild, setView, select, ui, caseFile, openUpload, openSample, facts, findText, resetView };
+import('./guide.js').then(({ Guide }) => { window.xv.guide = new Guide(window.xv); }).catch((e) => console.error(e));
 let m0 = 'basic'; try { m0 = localStorage.getItem('mode') ?? 'basic'; } catch {}
 setMode(m0); if (window.early) { const f = window.early; window.early = null; openAny(f); } else if (SAMPLES.length && !S.token) openSample(0);

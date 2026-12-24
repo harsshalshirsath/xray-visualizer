@@ -32,3 +32,13 @@
   .tools { bottom: 8px; } .tools button { padding: 0 13px; } .key { left: 20px; bottom: 64px; font-size: 13px; }
   .notes { padding-block: 40px; } .notes .cols { grid-template-columns: 1fr; }
 }
+
+/* The talking guide (guide.css) with this page's own colours. It opens over the controls, so the 3D view stays in sight. */
+.ask { margin-bottom: 20px; background: #fff; color: var(--ink); box-shadow: 0 0 0 1px rgb(40 60 75 / .14); } .ask[hidden] { display: none; }
+#talk-panel { --glass: linear-gradient(180deg, #fbfcfc, #f1f4f5); --solid: #f4f6f6; --soft: var(--ink-2); --red: var(--crack); --edge: 0 0 0 1px rgb(40 60 75 / .08), 0 16px 40px rgb(36 52 64 / .18); top: 104px; right: 16px; bottom: 16px; width: 388px; font-size: 15px; line-height: 1.45; } #talk-panel [hidden], #talk-panel[hidden] { display: none; }
+#talk-panel .grow { flex: 1; } #talk-panel .src { font-size: 12px; color: var(--ink-2); } #talk-panel input, #talk-panel textarea { font: inherit; color: inherit; }
+#talk-panel .btn { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 18px; background: #fff; color: var(--ink); box-shadow: 0 0 0 1px rgb(40 60 75 / .14); font: inherit; font-size: 14px; cursor: pointer; } #talk-panel .btn.quiet { background: none; box-shadow: none; } #talk-panel .btn.primary { background: var(--ink); color: #fff; }
+#talk-panel .link { border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.anatomy.talking main { margin-right: 0; }
+@media (max-width: 1180px) and (min-width: 901px) { #talk-panel { width: 356px; } }
+@media (max-width: 900px) { #talk-panel { inset: auto 8px 8px; width: auto; } #talk-panel .g-ask input { font-size: 16px; } .anatomy.talking header { position: fixed; } .anatomy.talking .stage3d { height: 52dvh; min-height: 0; } }

@@ -26,6 +26,7 @@ const NOTES = [
   [/Wall of ventricle/, 'Muscle around both ventricles. The left side is thicker because it pumps to the whole body.'], [/mitral/, 'Between left atrium and left ventricle. The only heart valve with two leaflets.'], [/tricuspid/, 'Between right atrium and right ventricle.'], [/aortic valve/, 'Between left ventricle and aorta. The coronary arteries start just above it.'], [/pulmonary valve/, 'Between right ventricle and pulmonary trunk.'], [/papillary/, 'Holds the valve leaflets through fine cords so they do not flip back.'], [/anterior interventricular branch/, 'Part of the left anterior descending artery (LAD), which feeds the front of the heart and most of the septum.'], [/ircumflex/, 'Runs around the left side of the heart.'], [/right coronary/, 'Usually feeds the right ventricle and the lower wall.'],
   [/incisor/, 'One root. For cutting.'], [/canine/, 'One long root. For tearing.'], [/Upper .* first premolar/, 'Usually two roots.'], [/premolar/, 'Usually one root.'], [/Upper .* molar/, 'Usually three roots.'], [/Lower .* molar/, 'Usually two roots.'], [/Mandible/, 'The lower jaw. It often breaks in two places, so check the opposite side.'],
 ];
+export const noteFor = (name) => NOTES.find(([r]) => r.test(name))?.[1] ?? '';
 const short = (n) => n.replace(/anterior (interventricular|descending) branch of left coronary artery/, 'LAD').replace('Trunk of LAD', 'LAD (left anterior descending)').replace('right coronary artery', 'RCA').replace('left coronary artery', 'LCA').replace(/ \(.*(blade|bone)\)/, '');
 const $h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -186,7 +187,7 @@ export class ScanView {
   card() {
     const s = this.scan, c = this.$('#sc-card'); if (!s) return; const p = this.pv.parts[this.pv.sel]; let f = [];
     if (p) {
-      const note = NOTES.find(([r]) => r.test(p.name))?.[1]; if (p.tag) f.push(['FDI number', p.tag]);
+      const note = noteFor(p.name); if (p.tag) f.push(['FDI number', p.tag]);
       if (p.ml) f.push(['Volume in this scan', p.cut ? 'Not shown, part is cut off' : `${p.ml >= 100 ? Math.round(p.ml) : p.ml} ml`]);
       if (!p.cut) f.push(['Size, side × front to back × height', p.size.join(' × ') + ' mm']);
       c.innerHTML = `<h2>${esc(p.name)}</h2><p class="soft">${esc(p.group)}</p>${note ? `<p>${note}</p>` : ''}<dl class="facts">${f.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;

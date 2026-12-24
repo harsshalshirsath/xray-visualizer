@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#dbe2e6">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/about/site.css">
+<link rel="stylesheet" href="/guide.css">
 <link rel="stylesheet" href="/anatomy/anatomy.css">
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js"}}</script>
 </head>
@@ -29,6 +30,7 @@
 
   <section class="side3d" id="panel" aria-label="Controls and information">
     <h1>The body, from birth to old age</h1>
+    <button type="button" class="btn small ask" id="talk" aria-expanded="false" aria-controls="talk-panel" hidden>Ask the guide</button>
     <div class="seg light" id="models" role="group" aria-label="Model"><button type="button" data-model="skeleton">Skeleton</button><button type="button" data-model="heart">Heart</button><button type="button" data-model="brain">Brain</button><button type="button" data-model="organs">Organs</button></div>
     <div class="seg light" id="groups" role="group" aria-label="Age group"><button type="button" data-group="child">Child</button><button type="button" data-group="adult">Adult</button><button type="button" data-group="older">Elderly</button></div>
     <div class="age" id="age-row"><label for="age">Age</label><input type="range" id="age" min="0" max="18" step="0.25" value="6"><output id="age-out" for="age"></output></div>
@@ -53,6 +55,8 @@
   <p>For learning only. Not a medical device. No doctor has checked this page yet.</p>
   <p>3D models: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>, simplified, recoloured, resized and cut. Lungs, windpipe and liver: a chest CT from the <a href="https://doi.org/10.5281/zenodo.10047263">TotalSegmentator dataset</a>, Wasserthal et al. 2023, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, resized to fit the ribs. Body proportions are approximate. Ages: <span id="sources"></span>.</p>
 </footer>
+<aside id="talk-panel" aria-label="Guide" hidden></aside>
 <script type="module" src="/anatomy/main.js"></script>
+<script type="module" src="/src/guide-alone.js"></script>
 </body>
 </html>

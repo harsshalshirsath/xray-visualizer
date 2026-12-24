@@ -37,13 +37,33 @@ Then open http://localhost:8765. It needs Node.js 22.
 - A skeleton, heart, brain and organs to turn, with a child, adult and elderly version, and what affects each and why.
 - The child runs from birth to 18: growth plates, growth centres, wrist bones, kneecap, teeth and the soft spot appear and close at rounded published ages. The shapes are one adult's, resized and cut, so they are an illustration.
 - The texts, ages and sources are in `public/anatomy/ages.js`. The 3D is in `body3d.js`.
-- `window.anatomy` moves the page from code: `show({ model, group, age })`, `topic(title)`, `highlight(name)`, `view(side)`, `turn(degrees)`, `zoom(times)`, `inside(on)`, `clear()`, `state()`, `topics()`, `parts()`. `anatomy.place` is the same page as a place for the talking guide. An `anatomy-ready` event fires when the first model is shown.
+- `window.anatomy` moves the page from code: `show({ model, group, age })`, `topic(title)`, `highlight(name)`, `view(side)`, `turn(degrees)`, `zoom(times)`, `inside(on)`, `clear()`, `state()`, `topics()`, `parts()`. `anatomy.place` is the same page as a place for the talking guide, which opens from *Ask the guide*. An `anatomy-ready` event fires when the first model is shown.
 
 **CT and MRI tab**
 
 - Real scans with named parts: chest after an accident, heart and vessels, whole spine, head and neck. Also a brain MRI.
 - Reference anatomy: 85 brain parts, 52 heart parts, 28 teeth with FDI numbers.
 - Open your own DICOM or NIfTI scan as slices and a 3D view.
+
+**The talking guide**
+
+- *Ask the guide* opens a chat beside the 3D view. Type, or press the microphone and talk. It answers aloud (Sound on or off).
+- Commands such as "turn it left", "show the ulna", "only the scaphoid", "show me the break" or "open the heart" are understood on the device, without AI.
+- Questions go to a language model, with the facts on the page as text. X-rays and scans are never sent. Without the model, the guide answers from the app's own facts.
+- It does not look for breaks, and it does not advise on a visitor's own injury.
+- *Correct this* sends a correction. Nothing is used until the owner approves it on `/teach/`. Approved answers become part of the guide's instructions. Approved X-ray corrections can be downloaded for a later training round: they hold the marks and a fingerprint of the file, not the picture, so the owner needs the same film.
+
+To switch on the AI and the corrections, set these in Vercel (Settings, Environment Variables) and deploy again:
+
+| Name | Value |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | From the Workers AI page of a free Cloudflare account |
+| `CLOUDFLARE_API_TOKEN` | A token with the permissions Workers AI Read, Workers AI Edit and D1 Edit |
+| `OWNER_KEY` | A long password of your own, at least 12 characters, for `/teach/` |
+
+The model is Gemma 4 26B (`GUIDE_MODEL` changes it). The free plan gives 10,000 "neurons" a day and stops there, it does not charge.
+
+A new 3D section joins the guide with `window.xv.guide.add(place)`. The functions of a place are listed at the top of `public/src/guide-places.js`. Mark its 3D box with `data-guide-view`. A page without the X-ray app loads `src/guide-alone.js`, which says what the page needs.
 
 ## What works, and what does not yet
 
