@@ -32,6 +32,13 @@ Then open http://localhost:8765. It needs Node.js 22.
 - Mark any other injury by clicking a bone, pin a CT or MRI to its body part, add notes, and save the whole body to a file.
 - The skeleton is a standard adult. Scans of different body parts carry no shared position, so distances between injuries are not measured.
 
+**3D body page (`/anatomy/`)**
+
+- A skeleton, heart, brain and organs to turn, with a child, adult and elderly version, and what affects each and why.
+- The child runs from birth to 18: growth plates, growth centres, wrist bones, kneecap, teeth and the soft spot appear and close at rounded published ages. The shapes are one adult's, resized and cut, so they are an illustration.
+- The texts, ages and sources are in `public/anatomy/ages.js`. The 3D is in `body3d.js`.
+- `window.anatomy` moves the page from code: `show({ model, group, age })`, `topic(title)`, `highlight(name)`, `view(side)`, `turn(degrees)`, `zoom(times)`, `inside(on)`, `clear()`, `state()`, `topics()`, `parts()`. `anatomy.place` is the same page as a place for the talking guide. An `anatomy-ready` event fires when the first model is shown.
+
 **CT and MRI tab**
 
 - Real scans with named parts: chest after an accident, heart and vessels, whole spine, head and neck. Also a brain MRI.
@@ -73,7 +80,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 
 ## Folders
 
-- `public/` the pages, plain HTML, CSS and JavaScript. `public/about/` is the front page at `/about/`; its counts must match `public/src/about.js`
+- `public/` the pages, plain HTML, CSS and JavaScript. `public/index.html` is the app, served at `/app`. `/` leads to the front page. `public/about/` is the front page at `/about/`; its counts must match `public/src/about.js`
 - `api/` and `server/` the X-ray reader and its models. To swap a model, replace the file in `server/models/`. `BREAK_MIN` sets the lowest confidence that is reported (0.15)
 - `tools/` Python scripts that built the 3D parts from the open data
 

@@ -15,9 +15,9 @@
 
 <header class="nav glass" id="nav">
   <a class="brand" href="#top" aria-label="X-ray Visualizer, top of page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v6.4M12 2.6v7M16 3v6.4M8 13.6V21M12 12.8v8.6M16 12V21"/><path class="crack" d="m5.5 13 4-2.2 3.4 1 5.6-3"/></svg><span>X-ray Visualizer</span></a>
-  <nav aria-label="Page sections" id="links"><a href="#aim">The aim</a><a href="#results">Results</a><a href="#test">Doctor’s test</a><a href="#standards">Standards</a><a href="#limits">Limits</a></nav>
+  <nav aria-label="Page sections" id="links"><a href="#aim">The aim</a><a href="/anatomy/">3D body</a><a href="#results">Results</a><a href="#test">Doctor’s test</a><a href="#standards">Standards</a><a href="#limits">Limits</a></nav>
   <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
-  <a class="btn dark small" href="/">Open the app</a>
+  <a class="btn dark small" href="/app">Open the app</a>
 </header>
 
 <main id="main">
@@ -26,7 +26,7 @@
     <h1>An X-ray is flat. <span>The break is not.</span></h1>
     <div class="hero-side">
       <p><span class="x">X-ray</span> Visualizer marks likely breaks on an <span class="x">X-ray</span> of an arm, hand, leg or foot, and shows the named bones in 3D. It is made for medical students and the doctors who teach them.</p>
-      <div class="actions"><a class="btn dark" href="/">Open the app</a><a class="btn glass" href="#test">Test it as a doctor</a></div>
+      <div class="actions"><a class="btn dark" href="/app">Open the app</a><a class="btn glass" href="#test">Test it as a doctor</a></div>
     </div>
   </div>
   <div class="arm" id="arm">
@@ -63,6 +63,18 @@
       <li><img src="/about/img/step3.webp" width="800" height="1000" loading="lazy" alt="Named 3D bones of the same hand with the radius cut at the break"><h3>Turn the bones</h3><p>Likely breaks are cut into the 3D bones. Every bone keeps its name as you turn it.</p></li>
     </ol>
     <p class="fine">This is the wrist sample inside the app. Its break line was drawn by eye while building the app, not by a radiologist.</p>
+  </div>
+</section>
+
+<section class="ages" id="ages">
+  <div class="wrap">
+    <div class="ages-head"><h2>The same hand at 2, at 8 and grown up</h2><div><p class="lead">A young child’s wrist is mostly cartilage, shown in blue. The 3D body follows the bones from birth to old age, and says what affects them and why.</p><div class="actions"><a class="btn dark" href="/anatomy/">Explore the 3D body</a></div></div></div>
+    <ul>
+      <li><a href="/anatomy/?model=skeleton&amp;group=child&amp;age=2"><img src="/anatomy/img/hand-2.webp" width="800" height="1000" loading="lazy" alt="3D hand of a two year old. Most of the wrist is blue cartilage."><span>2 years</span></a></li>
+      <li><a href="/anatomy/?model=skeleton&amp;group=child&amp;age=8"><img src="/anatomy/img/hand-8.webp" width="800" height="1000" loading="lazy" alt="3D hand of an eight year old. The wrist bones are partly bone, with growth plates in the fingers."><span>8 years</span></a></li>
+      <li><a href="/anatomy/?model=skeleton&amp;group=adult"><img src="/anatomy/img/hand-adult.webp" width="800" height="1000" loading="lazy" alt="3D hand of an adult. All bones are complete."><span>Adult</span></a></li>
+    </ul>
+    <p class="fine">Not to scale with each other. The children’s hands are an adult’s, resized and cut at the growth plates.</p>
   </div>
 </section>
 
@@ -157,7 +169,7 @@
   <div class="end-in">
     <h2>Four real fractures are waiting inside</h2>
     <p>Two wrists, a thumb and a shin. No account needed.</p>
-    <a class="btn light" href="/">Open the app</a>
+    <a class="btn light" href="/app">Open the app</a>
   </div>
 </section>
 </main>

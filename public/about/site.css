@@ -73,6 +73,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 36px;
 .steps { padding-bottom: 144px; } .steps h2 { max-width: 14em; }
 .steps ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 56px; } .steps img { width: 100%; border-radius: 28px; background: #1a1a1a; } .steps h3 { margin-top: 24px; } .steps li p { margin-top: 4px; color: var(--ink-2); max-width: 30em; } .steps .fine { margin-top: 32px; }
 
+/* the body by age */
+.ages { padding-bottom: 144px; } .ages-head { display: grid; grid-template-columns: 6fr 6fr; gap: 80px; align-items: end; }
+.ages ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 56px; } .ages li a { display: block; position: relative; border-radius: 28px; overflow: hidden; text-decoration: none; background: linear-gradient(180deg, #cfd8dd, #e6ebed 70%, #dde4e7); } .ages img { width: 100%; transition: transform .4s var(--ease); } .ages a:hover img { transform: scale(1.03); } .ages li span { position: absolute; left: 24px; top: 20px; font-size: 20px; font-weight: 600; } .ages .fine { margin-top: 24px; }
+
 /* results */
 .results { position: relative; isolation: isolate; overflow: clip; padding-block: 128px; background: var(--night); color: #f2f4f5; }
 .film-back { position: absolute; z-index: -1; inset: 0; background: url(/about/img/film.webp) 46% 60% / auto 118% no-repeat; opacity: .8; } .film-back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--night) 4%, rgb(15 18 21 / .42) 40%, rgb(15 18 21 / .5) 80%, var(--night)); }
@@ -111,14 +115,14 @@ footer { padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); } foote
   .menu { display: block; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; font: inherit; color: inherit; cursor: pointer; }
   .nav nav { display: none; } .nav.open { border-radius: 30px; flex-wrap: wrap; } .nav.open nav { display: grid; order: 5; width: 100%; margin: 0; padding-bottom: 8px; } .nav.open nav a { padding-left: 0; font-size: 17px; }
   .nav.open { background: rgb(247 249 249 / .94); }
-  .aim-grid, .test-grid, .limits-grid, .results-head { grid-template-columns: 1fr; gap: 48px; } .results-head { gap: 16px; }
+  .aim-grid, .test-grid, .limits-grid, .results-head, .ages-head { grid-template-columns: 1fr; gap: 48px; } .ages-head { gap: 20px; } .results-head { gap: 16px; }
   .board { grid-template-columns: 1fr; } .sheet { position: static; }
   .rows li { grid-template-columns: 1fr; gap: 4px; }
 }
 @media (max-width: 760px) {
   .wrap { width: calc(100% - 40px); } .hero { padding-top: 112px; } .hero-text { grid-template-columns: 1fr; gap: 20px; } .hero-side p { font-size: 17px; }
   .arm { --w: 240vw; margin: auto 0 0 -60vw; } .hero-note { flex-direction: column; gap: 4px; }
-  .aim, .test, .standards { padding-block: 88px; } .results { padding-block: 88px; } .steps, .limits { padding-bottom: 88px; } .board, .steps ol, .test-grid { margin-top: 40px; }
+  .aim, .test, .standards { padding-block: 88px; } .results { padding-block: 88px; } .steps, .limits, .ages { padding-bottom: 88px; } .ages ul { gap: 8px; } .ages li a { border-radius: 16px; } .ages li span { display: block; position: static; padding: 8px 12px; font-size: 15px; } .board, .steps ol, .ages ul, .test-grid { margin-top: 40px; }
   .steps ol { grid-template-columns: 1fr; gap: 40px; } .cols { grid-template-columns: 1fr; gap: 28px; } .panel { padding: 20px; border-radius: 28px; }
   .spin { border-radius: 28px; } .turn { left: 12px; right: 12px; bottom: 12px; padding: 0 16px; gap: 12px; }
   .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .seg button { padding: 0 8px; } #chart { min-height: 0; }
@@ -127,7 +131,7 @@ footer { padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); } foote
 }
 @media (max-width: 420px) { .brand span { font-size: 15px; } .nav { padding-left: 12px; } .nav .btn.small { padding: 0 14px; font-size: 14px; } .menu { padding: 0 8px; } }
 @media (prefers-reduced-transparency: reduce) { .glass { background: #f7f9f9; -webkit-backdrop-filter: none; backdrop-filter: none; } .glass-dark { background: #1c2126; -webkit-backdrop-filter: none; backdrop-filter: none; } }
-#how, #limits { scroll-margin-top: 112px; }
+#how, #limits, #ages { scroll-margin-top: 112px; }
 .x { white-space: nowrap; }
 .nav.glass { background: linear-gradient(180deg, rgb(255 255 255 / .84), rgb(250 252 253 / .68)); }
 @media (max-width: 760px) { .actions .btn { padding: 0 20px; font-size: 16px; } }

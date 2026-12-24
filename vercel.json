@@ -11,6 +11,12 @@
       "excludeFiles": "{public/**,docs/**,tools/**,node_modules/onnxruntime-node/bin/**/{darwin,win32}/**}"
     }
   },
+  "redirects": [
+    { "source": "/", "destination": "/about/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/app", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
