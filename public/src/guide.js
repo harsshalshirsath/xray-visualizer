@@ -6,6 +6,9 @@ import { xrayPlace, scanPlace, bodyPlace, openPlace, elsewhere, glide, spin, hal
 
 const $ = (s) => document.querySelector(s), Hear = window.SpeechRecognition ?? window.webkitSpeechRecognition, voice = window.speechSynthesis;
 const keep = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+// The admin signs in on /teach/. The server checks the password again on every save, so this only decides what is shown.
+const admin = { get key() { try { return sessionStorage.getItem('guide-owner') ?? localStorage.getItem('guide-owner'); } catch { return null; } }, out() { try { sessionStorage.removeItem('guide-owner'); localStorage.removeItem('guide-owner'); } catch {} } };
+const VERDICTS = [['right', 'The reading is right'], ['missed', 'It missed a break'], ['false', 'It marked a break that is not there'], ['place', 'The break is there, but the mark is in the wrong place'], ['bones', 'The body part or a bone is wrong'], ['answer', 'The guide’s words are wrong']];
 const ICON = { mic: '<path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>' }, icon = (n) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 const OWN = 'I can’t advise on your own injury or treatment. Please have a doctor look at it. I can explain how this kind of bone or break works in general.', URGENT = 'That can be an emergency. Please call your local emergency number or go to the nearest emergency department now.';
 const HELP = 'You can ask me about any bone or part you see, or what is wrong on this X-ray. You can also tell me what to do with the 3D view. For example: turn it left, show the ulna, zoom in, or open the heart.';
@@ -21,6 +24,8 @@ export class Guide {
   }
   // Other 3D sections add themselves here. The newest one that is on the screen is used.
   add(place) { this.places.unshift(place); }
+  get teaches() { return this.has.notes && !!admin.key; }
+  get reading() { const S = this.xv?.S; return this.place?.id === 'xray' && !!S?.film && (S.sought === 'yes' || S.fractures.length > 0); }
   get place() { return this.places.find((p) => p.on()); }
 
   build() {
@@ -30,7 +35,7 @@ export class Guide {
       <p class="src">For learning only, not medical advice. Do not say names or patient details.${Hear ? ' If you talk, your browser may send the sound to its maker to turn it into text.' : ''}</p>`;
     this.log = this.box.querySelector('.g-log'); this.input = this.box.querySelector('input'); this.mic = this.box.querySelector('[data-g=mic]');
     this.box.querySelector('form').onsubmit = (e) => { e.preventDefault(); const t = this.input.value.trim(); if (!t) return this.input.focus(); this.input.value = ''; this.listen(false); this.hear(t); };
-    this.box.addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; if (g === 'close') this.toggle(false); if (g === 'sound') this.setSound(!this.sound); if (g === 'mic') this.listen(!this.talking); if (g === 'tip') { this.listen(false); this.hear(b.textContent); } if (g === 'fix') this.correct('', b.closest('.g-msg')); });
+    this.box.addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; if (g === 'close') this.toggle(false); if (g === 'sound') this.setSound(!this.sound); if (g === 'mic') this.listen(!this.talking); if (g === 'tip') { this.listen(false); this.hear(b.textContent); } if (g === 'fix') this.correct('', b.closest('.g-msg')); if (g === 'right') this.correct('', null, 'right'); if (g === 'wrong') this.correct('', null, 'missed'); });
     this.setSound(this.sound);
   }
   setSound(on) { this.sound = on; keep.set('guide-sound', on ? 'on' : 'off'); if (!on) this.hush(); const b = this.box.querySelector('[data-g=sound]'); if (b) { b.textContent = on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', on); } }
@@ -41,17 +46,18 @@ export class Guide {
   }
   tips() {
     const p = this.place, id = p?.id, L = id === 'xray' ? ['What is the problem here?', 'How long does it take to heal?', 'Turn it around', 'Open the heart'] : id === 'scan' ? ['What is this?', 'Spread the parts apart', 'Turn it around', 'Show the mitral valve'] : id === 'body' ? ['Show the left femur', 'Show the heel bone', 'Turn it around'] : p?.tips ?? ['Open the heart', 'Open the skeleton'];
-    this.box.querySelector('.g-tips').innerHTML = L.map((t) => `<button type="button" class="btn" data-g="tip">${t}</button>`).join('');
+    this.box.querySelector('.g-tips').innerHTML = L.map((t) => `<button type="button" class="btn" data-g="tip">${t}</button>`).join('') + (this.teaches ? `${this.reading ? '<button type="button" class="btn" data-g="right">Reading is right</button><button type="button" class="btn" data-g="wrong">Reading is wrong</button>' : ''}<a class="btn" href="/teach/">Admin page</a>` : '');
   }
   // who: you, guide or note
-  write(who, text, fix) { const d = document.createElement('div'); d.className = `g-msg ${who}`; const p = document.createElement('p'); p.textContent = text; d.append(p); if (fix && this.has.notes) { d.insertAdjacentHTML('beforeend', '<button type="button" class="link" data-g="fix">Correct this</button>'); Object.assign(d, { fix }); } this.log.append(d); this.log.scrollTop = this.log.scrollHeight; return d; }
+  write(who, text, fix) { const d = document.createElement('div'); d.className = `g-msg ${who}`; const p = document.createElement('p'); p.textContent = text; d.append(p); if (fix && this.teaches) { d.insertAdjacentHTML('beforeend', '<button type="button" class="link" data-g="fix">Correct this</button>'); Object.assign(d, { fix }); } this.log.append(d); this.log.scrollTop = this.log.scrollHeight; return d; }
 
   // ---------- one turn of the conversation ----------
 
   async hear(said) {
     this.stop?.abort(); const stop = this.stop = new AbortController(); this.hush(); this.said = said; this.write('you', said); const u = this.read(said);
     if (u.acts[0]?.act === 'hush') { halt(); return; }
-    if (u.ask === 'correct') { const last = [...this.log.querySelectorAll('.g-msg.guide')].findLast((d) => d.fix); if (this.has.notes) this.correct(said, last); else this.tell(said, 'Corrections cannot be saved yet, because that part is not switched on.'); return; }
+    if (u.ask === 'correct') { const last = [...this.log.querySelectorAll('.g-msg.guide')].findLast((d) => d.fix); if (this.teaches) this.correct(said, last, this.reading ? /\bmissed\b/i.test(said) ? 'missed' : 'answer' : null); else this.tell(said, 'Thank you for telling me. I can be wrong, so please check with your teacher or a book. Only the owner of this website can correct me.'); return; }
+    if (u.ask === 'confirm') { if (this.teaches && this.reading) this.correct('', null, 'right'); else this.tell(said, this.teaches ? 'Open an X-ray and let it be read first. Then you can confirm the reading.' : 'Thank you.'); return; }
     if (u.ask === 'urgent' || u.ask === 'own') return this.tell(said, u.ask === 'own' ? OWN : URGENT);
     if (u.sure) { const r = await this.act(u.acts); if (!stop.signal.aborted) this.tell(said, r.say); return; }
     if (u.find && !this.busy()) { const t = await this.far(said); if (stop.signal.aborted) return; if (t) return this.tell(said, t); }
@@ -132,18 +138,21 @@ export class Guide {
 
   // ---------- corrections ----------
 
-  correct(said, msg) {
-    this.listen(false); const old = this.log.querySelector('form'); old?.remove(); const f = document.createElement('form'), film = this.place?.id === 'xray' && !!this.xv?.S.film; f.className = 'g-fix';
-    f.innerHTML = `<label>What should it say or show instead?<textarea maxlength="600" rows="3" required></textarea></label>${film ? '<label class="check"><input type="checkbox">It is about the marks or bones on this X-ray</label><p class="src">Positions of the marks are sent, not the picture.</p>' : ''}<div class="row"><button class="btn primary">Send correction</button><button type="button" class="btn">Cancel</button></div><p class="src" role="status">It is checked by a person before it is used.</p>`;
-    const t = f.querySelector('textarea'); t.value = said.replace(/^.*?\b(wrong|incorrect|not right|not correct|not true|correction|remember( that| this)?)\b[\s,.:]*/i, ''); f.querySelector('[type=button]').onclick = () => { f.remove(); this.input.focus(); };
+  // Only for the admin. verdict: what is chosen first when it can be about the X-ray reading.
+  correct(said, msg, verdict) {
+    this.listen(false); this.log.querySelector('form')?.remove(); const f = document.createElement('form'), film = this.reading; f.className = 'g-fix';
+    f.innerHTML = `${film ? `<label>What is right or wrong?<select>${VERDICTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>` : ''}<label><span></span><textarea maxlength="600" rows="3"></textarea></label><p class="src" data-film>The marks, the break lines and a fingerprint of the file are saved, not the picture. Keep the file for the next training round.</p><div class="row"><button class="btn primary">Save</button><button type="button" class="btn">Cancel</button></div><p class="src" role="status"></p>`;
+    const t = f.querySelector('textarea'), pick = f.querySelector('select'), kind = () => pick?.value ?? 'answer', turn = () => { const k = kind(); f.querySelector('label span').textContent = k === 'answer' ? 'What should it say instead?' : k === 'right' ? 'Anything to add? (optional)' : 'What is really there?'; t.required = !['right', 'false'].includes(k); f.querySelector('[data-film]').hidden = k === 'answer'; };
+    if (pick) { pick.value = verdict ?? 'answer'; pick.onchange = turn; } turn(); t.value = said.replace(/^.*?\b(wrong|incorrect|not right|not correct|not true|correction|remember( that| this)?)\b[\s,.:]*/i, ''); f.querySelector('[type=button]').onclick = () => { f.remove(); this.input.focus(); };
     f.onsubmit = async (e) => {
-      e.preventDefault(); const b = f.querySelector('.primary'), s = f.querySelector('[role=status]'), onFilm = !!f.querySelector('[type=checkbox]')?.checked, x = msg?.fix ?? {}; b.disabled = true; s.textContent = 'Sending.';
+      e.preventDefault(); const b = f.querySelector('.primary'), s = f.querySelector('[role=status]'), k = kind(), onFilm = k !== 'answer', x = msg?.fix ?? {}, p = this.place; b.disabled = true; s.textContent = 'Saving.';
       try {
-        const key = keep.get('guide-owner'), r = await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key && { 'x-owner-key': key }) }, body: JSON.stringify({ do: 'note', kind: onFilm ? 'film' : 'answer', text: t.value, about: { asked: x.said, answered: x.text, place: x.place, facts: x.facts, ...(onFilm && { film: await this.film() }) } }) }), j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { shown: true });
-        f.remove(); this.write('note', j.approved ? 'Saved and approved, because you are the owner.' : 'Thank you. The correction is saved and will be checked by a person.');
-      } catch (err) { if (!err.shown) console.error(err); s.textContent = err.shown ? err.message : 'It could not be sent. Please try again.'; b.disabled = false; }
+        const r = await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-owner-key': admin.key ?? '' }, body: JSON.stringify({ do: 'note', kind: onFilm ? 'film' : 'answer', text: t.value.trim() || `${VERDICTS.find(([v]) => v === k)[1]}.`, about: { asked: x.said, answered: x.text, place: x.place ?? p?.id, facts: x.facts ?? p?.facts().slice(0, 1800), ...(onFilm && { film: { verdict: k, ...await this.film() } }) } }) }), j = await r.json();
+        if (r.status === 401) { admin.out(); for (const d of this.log.querySelectorAll('[data-g=fix]')) d.remove(); this.tips(); } if (!r.ok) throw Object.assign(new Error(j.error), { shown: true });
+        f.remove(); this.write('note', onFilm ? 'Saved for the next training round.' : 'Saved. The guide uses it within about a minute.');
+      } catch (err) { if (!err.shown) console.error(err); s.textContent = err.shown ? err.message : 'It could not be saved. Please try again.'; b.disabled = false; }
     };
-    this.log.append(f); this.log.scrollTop = this.log.scrollHeight; t.focus();
+    this.log.append(f); this.log.scrollTop = this.log.scrollHeight; (pick ?? t).focus();
   }
   // What a training round needs to find the same film again. The picture and its file name stay here.
   async film() {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teach the guide</title>
+<title>Admin</title>
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="../glass.css">
@@ -18,12 +18,12 @@ details{margin:8px 0 12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-s
 </head>
 <body>
 <main>
-  <h1>Teach the guide</h1>
-  <p class="soft">Only the owner can open this list. Approved answers change what the guide says within about a minute. Approved X-ray corrections do not change the break finder by themselves. Download them for the next training round.</p>
-  <form id="key" class="card"><label>Owner key<input type="password" autocomplete="current-password" required></label><label class="check"><input type="checkbox">Stay signed in on this device. Corrections you send from the guide are then approved at once.</label><div class="row"><button class="btn primary">Open the list</button></div></form>
+  <h1>Admin</h1>
+  <p class="soft">Only you can correct the guide and the X-ray readings. Sign in here, then open the app: the guide shows you buttons to correct an answer, or to mark a reading as right or wrong. Answers change what the guide says within about a minute. X-ray readings do not change the break finder by themselves. Download them for the next training round.</p>
+  <form id="key" class="card"><label>Password<input type="password" autocomplete="current-password" required></label><label class="check"><input type="checkbox">Stay signed in on this device</label><div class="row"><button class="btn primary">Sign in</button></div></form>
   <p id="msg" role="status"></p>
   <div id="in" hidden>
-    <form id="add" class="card"><label>Tell the guide something new<textarea rows="3" maxlength="600" required placeholder="When someone asks about the scaphoid, also mention its blood supply."></textarea></label><div class="row"><button class="btn primary">Save instruction</button><button type="button" class="btn" id="down">Download X-ray corrections</button><button type="button" class="btn" id="out">Sign out</button></div></form>
+    <form id="add" class="card"><label>Tell the guide something new<textarea rows="3" maxlength="600" required placeholder="When someone asks about the scaphoid, also mention its blood supply."></textarea></label><div class="row"><button class="btn primary">Save instruction</button><button type="button" class="btn" id="down">Download X-ray readings</button><a class="btn" href="/">Open the app</a><button type="button" class="btn" id="out">Sign out</button></div></form>
     <div id="list"></div>
   </div>
 </main>

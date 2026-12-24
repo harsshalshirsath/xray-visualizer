@@ -39,7 +39,8 @@ export function understand(text, parts = [], side) {
   if (has(URGENT)) return { acts, ask: 'urgent', part: null, sure: true };
   if (has(OWN) && !has(/\b(this|the) (film|x ?ray|picture|sample)\b/)) return { acts, ask: 'own', part: null, sure: true };
   if (has(/^(stop|quiet|be quiet|silence|shut up|stop talking|ok stop|pause)( please)?$/)) return { acts: [{ act: 'hush' }], ask: null, part: null, sure: true };
-  if (has(/\b(thats|that is|this is|you are|youre|its|it is) (wrong|incorrect|not right|not correct|not true)\b|^(wrong|correction)\b|^remember (that|this)\b/)) return { acts, ask: 'correct', part: null, sure: true };
+  if (has(/\b(thats|that is|this is|you are|youre|its|it is) (wrong|incorrect|not right|not correct|not true)\b|^(wrong|correction)\b|^remember (that|this)\b|^you (missed|(got|read|guessed) (it|this|that) wrong|were wrong)\b/)) return { acts, ask: 'correct', part: null, sure: true };
+  if (has(/\byou (have |were |are )?((guessed|got|marked|found|read)( it| this| that| the break| the fracture)? )?(right|correct|correctly)\b|^youre (right|correct)\b|^(this|the|that) reading (is|was) (right|correct)\b/) && !has(/^(are|were|is|how|why|what|did|do|can)\b/)) return { acts, ask: 'confirm', part: null, sure: true };
 
   const turn = has(/\b(turn|rotate|spin|tilt|move)\b/), dir = /\b(left|right|up|down)\b/.exec(t)?.[1];
   if (has(/\bstop (spinning|turning|rotating|moving)\b/)) acts.push({ act: 'spin', to: 'off' });
