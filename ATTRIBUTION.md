@@ -12,6 +12,8 @@
 | CT scans and part labels | `public/scans/chest*`, `heart-ct*`, `spine*`, `head*` | Wasserthal et al. 2023, TotalSegmentator dataset v2 small subset ([data](https://doi.org/10.5281/zenodo.10047263)). Subjects s0511, s1042, s1369 | CC BY 4.0 | Cropped, resampled to 2 mm, rounded, turned into 3D surfaces |
 | CT part finder | `public/models/ct_names.onnx`, `ct_labels.json` | TotalSegmentator, Wasserthal et al., Radiology: Artificial Intelligence 2023 ([code](https://github.com/wasserth/TotalSegmentator)) | Apache 2.0 ([licence](public/models/LICENSE-TotalSegmentator.txt)) | Converted to ONNX, label choice moved into the model, half precision weights |
 | Brain MRI | `public/scans/brain-mri.nii.gz` | Schonberg et al. 2012, [OpenNeuro ds000001](https://openneuro.org/datasets/ds000001), subject 01. Face already removed by the authors | Public domain (CC0) | Resampled to 1.2 mm |
+| Pictures on the front page | `public/about/img` | One FracAtlas X-ray and BodyParts3D bones (both above) | CC BY 4.0 | X-ray turned and resized, clinic mark and printed text removed. Bones drawn by this app |
+| Front page font | `public/about/inter-tight.woff2` | [Inter Tight](https://github.com/googlefonts/inter-tight), The Inter Project Authors | SIL Open Font License 1.1 | Latin letters only |
 
 Software in `public/vendor`, each with its licence file: three.js (MIT), MediaPipe Tasks Vision and its hand model (Apache 2.0), NiiVue (BSD 2-Clause, and the MIT-licensed packages bundled in it), dcm2niix (BSD), ONNX Runtime Web (MIT), delaunator (ISC), robust-predicates (Unlicense).
 

@@ -73,7 +73,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 
 ## Folders
 
-- `public/` the pages, plain HTML, CSS and JavaScript
+- `public/` the pages, plain HTML, CSS and JavaScript. `public/about/` is the front page at `/about/`; its counts must match `public/src/about.js`
 - `api/` and `server/` the X-ray reader and its models. To swap a model, replace the file in `server/models/`. `BREAK_MIN` sets the lowest confidence that is reported (0.15)
 - `tools/` Python scripts that built the 3D parts from the open data
 

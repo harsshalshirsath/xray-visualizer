@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>X-ray Visualizer: see the break in 3D</title>
+<meta name="description" content="X-ray Visualizer marks likely breaks on a limb X-ray and shows the named bones in 3D. Built for teaching. See how a doctor can test it and which medical standards apply.">
+<meta name="theme-color" content="#e4e9ec">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="/about/img/bones.webp" imagesrcset="/about/img/bones-s.webp 1400w, /about/img/bones.webp 2400w" imagesizes="115vw">
+<link rel="stylesheet" href="/about/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav glass" id="nav">
+  <a class="brand" href="#top" aria-label="X-ray Visualizer, top of page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v6.4M12 2.6v7M16 3v6.4M8 13.6V21M12 12.8v8.6M16 12V21"/><path class="crack" d="m5.5 13 4-2.2 3.4 1 5.6-3"/></svg><span>X-ray Visualizer</span></a>
+  <nav aria-label="Page sections" id="links"><a href="#aim">The aim</a><a href="#results">Results</a><a href="#test">Doctor’s test</a><a href="#standards">Standards</a><a href="#limits">Limits</a></nav>
+  <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+  <a class="btn dark small" href="/">Open the app</a>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap hero-text">
+    <h1>An X-ray is flat. <span>The break is not.</span></h1>
+    <div class="hero-side">
+      <p><span class="x">X-ray</span> Visualizer marks likely breaks on an <span class="x">X-ray</span> of an arm, hand, leg or foot, and shows the named bones in 3D. It is made for medical students and the doctors who teach them.</p>
+      <div class="actions"><a class="btn dark" href="/">Open the app</a><a class="btn glass" href="#test">Test it as a doctor</a></div>
+    </div>
+  </div>
+  <div class="arm" id="arm">
+    <img src="/about/img/bones.webp" srcset="/about/img/bones-s.webp 1400w, /about/img/bones.webp 2400w" sizes="115vw" width="2400" height="745" alt="3D bones of a right forearm and hand. The radius is broken just above the wrist." fetchpriority="high" draggable="false">
+    <div class="lens" id="lens" tabindex="0" role="group" aria-label="Glass lens showing the X-ray under the 3D bones. Move it with the arrow keys."><div class="lens-film" id="lens-film"></div><canvas id="lens-gl" aria-hidden="true"></canvas></div>
+  </div>
+  <p class="wrap hero-note"><span>Drag the lens to see the <span class="x">X-ray</span> underneath</span><span>For learning only. Not a medical device.</span></p>
+</section>
+
+<section class="aim" id="aim">
+  <div class="wrap aim-grid">
+    <div class="aim-text">
+      <h2>What we are trying to do</h2>
+      <p class="lead">A student sees two or three flat pictures and has to imagine the rest. We want them to turn the break around, learn every bone by name, and check that picture against the film.</p>
+      <dl>
+        <div><dt>Every bone has its name</dt><dd>All 29 bones of a hand and wrist film are placed and labelled.</dd></div>
+        <div><dt>The break sits where the film shows it</dt><dd>The 3D bone is cut along the line read from the film, and you can redraw that line.</dd></div>
+        <div><dt>Guesses are called guesses</dt><dd>One film has no depth. The app says which numbers were measured and which were assumed.</dd></div>
+      </dl>
+    </div>
+    <figure class="spin" id="spin">
+      <canvas id="spin-view" width="800" height="800" role="img" aria-label="3D wrist with a broken radius, which can be turned around"></canvas>
+      <figcaption class="glass turn"><label for="spin-range">Turn the wrist</label><input type="range" id="spin-range" min="0" max="359" value="20"><output id="spin-out" for="spin-range">20°</output></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="steps" id="how">
+  <div class="wrap">
+    <h2>From one film to a bone you can turn</h2>
+    <ol>
+      <li><img src="/about/img/step1.webp" width="800" height="1000" loading="lazy" alt="X-ray of a wrist with a broken radius"><h3>Add the X-ray</h3><p>The app names the body part and splits pictures that hold several views.</p></li>
+      <li><img src="/about/img/step2.webp" width="800" height="1000" loading="lazy" alt="The same X-ray with bone outlines and a red line along the break"><h3>Check the marks</h3><p>Bones are outlined and breaks are marked as likely or possible. You can correct any of them.</p></li>
+      <li><img src="/about/img/step3.webp" width="800" height="1000" loading="lazy" alt="Named 3D bones of the same hand with the radius cut at the break"><h3>Turn the bones</h3><p>Likely breaks are cut into the 3D bones. Every bone keeps its name as you turn it.</p></li>
+    </ol>
+    <p class="fine">This is the wrist sample inside the app. Its break line was drawn by eye while building the app, not by a radiologist.</p>
+  </div>
+</section>
+
+<section class="results" id="results">
+  <div class="film-back" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="results-head"><h2>What it finds, and what it misses</h2><p>Each dot is one <span class="x">X-ray</span> the break finder had not seen in training.</p></div>
+    <div class="board">
+      <div class="panel glass-dark main-panel">
+        <div class="seg" role="group" aria-label="Choose a test" id="tabs"></div>
+        <div id="chart" aria-live="polite"></div>
+      </div>
+      <div class="side">
+        <div class="panel glass-dark"><p>Body part named correctly</p><strong>95%</strong><small>2,017 of 2,126 films. Some helped choose the model, so expect a little less.</small></div>
+        <div class="panel glass-dark"><p>Broken bone named correctly</p><strong>84%</strong><small>218 of 258 breaks, counted with an earlier body part reader</small></div>
+        <div class="panel glass-dark"><p>Results checked by a doctor</p><strong>None yet</strong><small>We counted these against marks in public datasets. An independent test is the next step.</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="test" id="test">
+  <div class="wrap">
+    <div class="test-head"><h2>How a doctor would test it</h2><p class="lead">Do not take our numbers on trust. This is a small study one doctor can run, using films you are allowed to share.</p></div>
+    <div class="test-grid">
+      <ol class="protocol">
+        <li><h3>Pick the films first</h3><p>Choose broken and unbroken limb <span class="x">X-rays</span> before you open the app. Remove names. Each film needs an answer you trust, such as a CT, a follow-up film or two radiologists who agree.</p></li>
+        <li><h3>Read them yourself</h3><p>Write down the bone and the place of each break before you see what the app says.</p></li>
+        <li><h3>Let the app read them</h3><p>Count a film as marked when the app shows a likely break in the right place. Keep the misses. They matter most.</p></li>
+        <li><h3>Look at the 3D</h3><p>Check the bone names, the place of the cut and the direction of the shift against the film.</p></li>
+        <li><h3>Fill in the trial sheet</h3><p>It gives the two numbers a colleague will ask for, with the range that your number of films can support.</p></li>
+      </ol>
+      <form class="sheet" id="sheet" aria-labelledby="sheet-title" autocomplete="off">
+        <h3 id="sheet-title">Trial sheet</h3>
+        <p class="sheet-note" id="sheet-note">Filled with our own count on adult limb films. Type over it with yours.</p>
+        <fieldset><legend>Films with a break</legend>
+          <label>Total <input inputmode="numeric" id="n1" value="136" maxlength="5"></label><label>Marked by the app <input inputmode="numeric" id="k1" value="101" maxlength="5"></label></fieldset>
+        <fieldset><legend>Films without a break</legend>
+          <label>Total <input inputmode="numeric" id="n2" value="611" maxlength="5"></label><label>Wrongly marked <input inputmode="numeric" id="k2" value="27" maxlength="5"></label></fieldset>
+        <div class="out" aria-live="polite">
+          <div class="res"><p>Breaks found <span>Sensitivity</span></p><strong id="sens"></strong><div class="bar"><i id="sens-r"></i><b id="sens-p"></b></div><small id="sens-t"></small></div>
+          <div class="res"><p>Unbroken films left alone <span>Specificity</span></p><strong id="spec"></strong><div class="bar"><i id="spec-r"></i><b id="spec-p"></b></div><small id="spec-t"></small></div>
+        </div>
+        <div class="sheet-foot"><button type="button" class="btn dark" id="copy">Copy the results</button><span id="copied" role="status">Stays in your browser</span></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="standards" id="standards">
+  <div class="wrap">
+    <div class="std-head"><h2>The medical standards, and where we stand</h2><p class="lead"><span class="x">X-ray</span> Visualizer holds no medical certificate or approval. It is a teaching tool. These are the main standards and laws for software that helps doctors treat patients.</p></div>
+    <h3 class="group">Already part of the app</h3>
+    <ul class="rows">
+      <li><a href="https://www.dicomstandard.org/about">DICOM</a><p>The world standard for medical images, also ISO 12052</p><span class="on">Opens DICOM files</span></li>
+      <li><a href="https://doi.org/10.1097/BOT.0000000000001063">AO/OTA fracture codes</a><p>The shared code surgeons use for the bone and the place of a break</p><span class="on">Shows bone and place, not the full type</span></li>
+    </ul>
+    <h3 class="group">Needed to prove it works</h3>
+    <ul class="rows">
+      <li><a href="https://doi.org/10.1038/s41591-025-03953-8">STARD-AI</a><p>What to report when testing how well an AI finds a condition, published in Nature Medicine in 2025</p><span>Not used yet</span></li>
+      <li><a href="https://imdrf.org/sites/default/files/2025-02/IMDRF_AIML%20WG_GMLP_N88%20Final.pdf">Good machine learning practice</a><p>Ten principles from the International Medical Device Regulators Forum, such as testing on separate films</p><span>Not assessed</span></li>
+    </ul>
+    <h3 class="group">Needed to build it as a medical device</h3>
+    <ul class="rows">
+      <li><a href="https://www.iso.org/standard/59752.html">ISO 13485</a><p>A quality system for everything the maker does</p><span>Not started</span></li>
+      <li><a href="https://www.iso.org/standard/72704.html">ISO 14971</a><p>Finding what could harm a patient, and reducing that risk</p><span>Not started</span></li>
+      <li><a href="https://webstore.iec.ch/en/publication/22794">IEC 62304</a><p>How medical software is planned, tested, changed and maintained</p><span>Not started</span></li>
+      <li><a href="https://webstore.iec.ch/en/publication/67220">IEC 62366-1</a><p>Proof that doctors can use it safely, without misreading it</p><span>Not started</span></li>
+    </ul>
+    <h3 class="group">The law where it is used</h3>
+    <ul class="rows">
+      <li><a href="https://cdsco.gov.in/opencms/export/sites/CDSCO_WEB/Pdf-documents/Guidance-document-on-Medical-Device-Software-under-MDR-2017.pdf">India, Medical Devices Rules 2017</a><p>The 2026 CDSCO guidance leaves out software made only for teaching. It covers software that reads <span class="x">X-rays</span> to suggest or exclude a condition.</p><span>Teaching use only</span></li>
+      <li><a href="https://www.ecfr.gov/current/title-21/chapter-I/subchapter-H/part-892/subpart-B/section-892.2090">United States, 21 CFR 892.2090</a><p>FDA class II, with tests of the software alone and of doctors reading with its help</p><span>Not submitted</span></li>
+      <li><a href="https://eur-lex.europa.eu/eli/reg/2017/745/oj/eng">European Union, MDR Rule 11</a><p>Software that informs a diagnosis is class IIa or higher</p><span>Not submitted</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="limits" id="limits">
+  <div class="wrap limits-grid">
+    <h2>What to know before you rely on it</h2>
+    <div class="cols">
+      <div><h3>It misses breaks</h3><p>No mark does not mean the bone is whole. Hip and pelvis breaks are mostly missed, and foot breaks often.</p></div>
+      <div><h3>One film has no depth</h3><p>The bones come from one standard adult, fitted to the film. They are not the patient’s own bone shape.</p></div>
+      <div><h3>Some X-rays are not read</h3><p>It does not look for breaks on the chest, ribs, skull or spine, and it does not look for disease.</p></div>
+      <div><h3>Your X-ray is read, then dropped</h3><p><span class="x">X-rays</span> go over an encrypted connection to a server in Mumbai, and the app keeps no copy. CT and MRI scans stay in your browser. Remove any name on the picture first.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="end">
+  <div class="end-in">
+    <h2>Four real fractures are waiting inside</h2>
+    <p>Two wrists, a thumb and a shin. No account needed.</p>
+    <a class="btn light" href="/">Open the app</a>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>For learning only. Not a medical device. Do not use it to diagnose or treat anyone.</p>
+  <p><span class="x">X-ray</span>: <a href="https://doi.org/10.6084/m9.figshare.22363012">FracAtlas</a>, Abedeen et al. 2023, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, turned, resized, with clinic mark and text removed. Bones: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</a>, simplified, fitted to the <span class="x">X-ray</span> and cut. Test films: FracAtlas, <a href="https://doi.org/10.1038/s41597-022-01328-z">GRAZPEDWRI-DX</a> and <a href="https://doi.org/10.6084/m9.figshare.32021085">OrthoFrac-XR</a>.</p>
+</footer>
+<script type="module" src="/about/site.js"></script>
+</body>
+</html>
