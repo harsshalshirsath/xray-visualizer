@@ -1,5 +1,6 @@
 // Places the thigh, shin and calf bone together. A knee or ankle seen by the trained reader anchors
 // them, and the two halves of the leg must have the same size and lie on the same side.
+import { LIKELY } from './info.js';
 import { frame } from './longbones.js';
 
 const rot = ({ gray, width: w, height: h }) => { const g = new Uint8ClampedArray(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[x * h + h - 1 - y] = gray[y * w + x]; return { gray: g, width: h, height: w }; };
@@ -76,7 +77,7 @@ export async function wholeLeg({ view: v, joints: J, bones, run }) {
 export async function hipThigh({ scout, view: v, joints, finds = [], run }) {
   const inside = (q) => q.x > 0 && q.y > 0 && q.x < v.width && q.y < v.height; let H = joints.filter((q) => q.joint === 'hip' && q.sure >= 0.3), weak = false;
   if (!H.length) { weak = true; for (const q of [...joints, ...await bordered(scout, v)].filter((j) => j.joint === 'hip' && j.sure > 0.2 && inside(j)).sort((a, b) => b.sure - a.sure)) if (H.every((p) => Math.hypot(p.x - q.x, p.y - q.y) > 0.1 * Math.max(v.width, v.height))) H.push(q); }
-  const b = [...finds].filter((q) => q.sure >= 0.3).sort((p, q) => q.sure - p.sure)[0], far = (q) => Math.hypot(q.x - (b.x0 + b.x1) / 2, q.y - (b.y0 + b.y1) / 2); H = H.slice(0, 2); if (b && H.length > 1 && !weak) H = [H.sort((p, q) => far(p) - far(q))[0]];
+  const b = [...finds].filter((q) => q.sure >= LIKELY).sort((p, q) => q.sure - p.sure)[0], far = (q) => Math.hypot(q.x - (b.x0 + b.x1) / 2, q.y - (b.y0 + b.y1) / 2); H = H.slice(0, 2); if (b && H.length > 1 && !weak) H = [H.sort((p, q) => far(p) - far(q))[0]];
   const R = await Promise.all(H.map((q, i) => run('thigh', { close: true, angle: Math.PI / 2, spread: 0.7, body: [q.x, q.y], bodyReach: 60 }, v.spacing ?? null, i))), r = R.filter(Boolean).sort((p, q) => q.score - p.score)[0];
   if (r && r.score >= (weak ? 1.5 : 1.4)) return { ...r, weak, good: true }; if (H.length && !weak) return r ? { ...r, weak, good: false } : null;
   // No joint in sight: try places along the top, and trust only a fit that follows the shaft closely.

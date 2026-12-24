@@ -13,7 +13,7 @@ const PARTS = ['hand', 'elbow', 'shoulder', 'foot', 'leg', 'hip', 'chest', 'neck
 
 // To swap a model, replace its file. The square input size is read from the model itself.
 // BREAK_MIN is the lowest confidence that is reported, and can be set on the host.
-const LEAST = Number(process.env.BREAK_MIN) || 0.1;
+const LEAST = Number(process.env.BREAK_MIN) || 0.15;
 const FILES = { 'scout-v2': new URL('./models/scout-v2.onnx', import.meta.url), fracture: new URL('./models/fracture.onnx', import.meta.url), 'bone-namer': new URL('./models/bone-namer.onnx', import.meta.url) }, ready = {};
 const model = (name) => (ready[name] ??= readFile(FILES[name]).then((b) => InferenceSession.create(b, { intraOpNumThreads: 1 })).catch((e) => { delete ready[name]; throw e; }));
 

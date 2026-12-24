@@ -161,3 +161,5 @@ export function rangeText(r) {
   if (r.from === r.to) return `About ${r.from} weeks`;
   return r.to >= 24 && r.from >= 13 ? `${Math.round(r.from / 4.345)} to ${Math.round(r.to / 4.345)} months` : `${r.from} to ${r.to} weeks`;
 }
+// A mark from the break finder counts as likely from here on, and as possible below it.
+export const LIKELY = 0.4;

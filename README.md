@@ -44,7 +44,7 @@ Then open http://localhost:8765. It needs Node.js 22.
 |---|---|
 | Front view of a hand and wrist | All 29 bones are placed automatically. Always check the outlines |
 | Forearm, upper arm, lower leg, thigh X-ray | Body part, front view and bones are found automatically. On a shoulder film the upper arm bone is placed, and the shoulder blade and collarbone if they fit (12 of 27 test films). On a hip film the thigh bone is placed, and the pelvis if it fits (14 of 33). Neither is shown on a dislocated shoulder or a poor match. An elbow is placed if it is straight and seen from the front, or bent and seen from the side (60 of 97 test films, but only 11 of 58 cut down to a close-up). On a leg the thigh, shin and calf bone are placed together from the knee or ankle. Body part right on 181 of 183 films from Wikimedia Commons and Kermany et al. that were kept out of training (100 of them chest films). If the bones do not fit the film well, standard bones of that part are shown and labelled as not matched. A picture with several X-rays is split and each one is read on its own. Tap the bone ends to correct |
-| Finding a break by itself | A trained model marks likely and possible breaks on limb X-rays. On FracAtlas films kept out of training it flagged 72% of 174 broken films and wrongly flagged 4% of 611 unbroken ones, and it found 64% of the single breaks. On children's wrists (GRAZPEDWRI-DX) it flagged 98%, and wrongly flagged 14%. It misses breaks. It is not run on the chest, skull or spine |
+| Finding a break by itself | A trained model marks likely and possible breaks on limb X-rays. On FracAtlas films kept out of training it found 74% of 136 single breaks and wrongly marked 4% of 611 unbroken films. On children's wrists (GRAZPEDWRI-DX) it found 95% of 160 single breaks and wrongly marked 12% of 300 unbroken films. On unbroken films from a source it never saw (OrthoFrac-XR) it was wrong on 18% of 576. Hip and pelvis breaks are mostly missed (3 of 22 films found), and foot breaks often. Unbroken elbows (47 of 115) and children's fingertips (61 of 94) are often marked. A mark is likely from 0.4 and possible from 0.15. It misses breaks. It is not run on the chest, skull or spine |
 | Naming the broken bone | A second trained model names the bone at each mark: right on 215 of 258 hospital breaks kept out of training. It mixes up radius and ulna, and tibia and fibula. If it is not sure, two names are shown |
 | Thigh bone in three pieces | Each piece is found on the film and placed in 3D. Worked on the one such film tried, and was not triggered wrongly on 449 other X-rays |
 | Any scan | One upload button. DICOM, NIfTI, PDF and pictures open in the view they need |
@@ -69,7 +69,7 @@ One X-ray is a flat shadow. It cannot show depth, tilt towards the palm or back 
 ## Folders
 
 - `public/` the pages, plain HTML, CSS and JavaScript
-- `api/` and `server/` the X-ray reader and its models. To swap a model, replace the file in `server/models/`. `BREAK_MIN` sets the lowest confidence that is reported (0.1)
+- `api/` and `server/` the X-ray reader and its models. To swap a model, replace the file in `server/models/`. `BREAK_MIN` sets the lowest confidence that is reported (0.15)
 - `tools/` Python scripts that built the 3D parts from the open data
 
 Sources and licences are in [ATTRIBUTION.md](ATTRIBUTION.md).

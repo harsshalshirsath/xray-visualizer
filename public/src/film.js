@@ -1,7 +1,7 @@
 // The X-ray pane: windowing, zoom, bone outlines, and the tools that draw on the film.
 import { outlineOnFilm, placedAffine, invertAffine, filmToScene, sceneToFilm } from './geometry.js';
 import { surfaceFor, motion } from './fracture.js';
-import { boneInfo, readBone } from './info.js';
+import { boneInfo, readBone, LIKELY } from './info.js';
 
 const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i][1] > y) !== (poly[j][1] > y) && x < (poly[j][0] - poly[i][0]) * (y - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c; return c; };
 const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return Math.abs(a / 2); };
@@ -168,7 +168,7 @@ export class FilmView {
     // Where the trained reader sees a break. A dashed box is a weaker sign than a solid one.
     const tags = [], free = (r) => tags.every((t) => r[0] >= t[2] || r[2] <= t[0] || r[1] >= t[3] || r[3] <= t[1]), [vx0, vy0, vx1, vy1] = [-this.ox * u, -this.oy * u, (this.host.clientWidth - this.ox) * u, (this.host.clientHeight - this.oy) * u];
     for (const q of (this.outlines && this.mode === 'view' && (this.side ? m?.sideFinds : m?.finds)) || []) {
-      const likely = q.sure >= 0.3, col = likely ? '#ffb347' : '#ffe08a'; x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 4 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); if (!likely) x.setLineDash([6 * u, 4 * u]); x.strokeStyle = col; x.lineWidth = 2 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); x.setLineDash([]);
+      const likely = q.sure >= LIKELY, col = likely ? '#ffb347' : '#ffe08a'; x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 4 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); if (!likely) x.setLineDash([6 * u, 4 * u]); x.strokeStyle = col; x.lineWidth = 2 * u; x.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0); x.setLineDash([]);
       if (m.panels) continue; const name = readBone(q, m.limb), s = `${likely ? 'Likely' : 'Possible'} break${name ? `: ${name}` : ''}`; x.font = `500 ${12 * u}px system-ui, sans-serif`; const w = x.measureText(s).width + 10 * u, h = 20 * u, X = Math.max(vx0, Math.min(vx1 - w, q.x0));
       // Above the box, else below it, else further up or down, wherever no other label is.
       const at = [q.y0 - h - 2 * u, q.y1 + 2 * u, ...[1, 2, 3].flatMap((i) => [q.y0 - (h + 2 * u) * (i + 1), q.y1 + 2 * u + (h + 2 * u) * i])].map((y) => [X, y, X + w, y + h]).find((r) => r[1] >= vy0 && r[3] <= vy1 && free(r)); if (at) { tags.push(at); text(s, [at[0] + 5 * u, at[1] + 10 * u], col); }
