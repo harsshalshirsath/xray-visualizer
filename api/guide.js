@@ -4,12 +4,21 @@
 //   POST { do: 'ask' }          a question, answered by the language model from the facts on the page
 //   POST { do: 'note' }         a correction, kept until the owner has checked it
 //   POST { do: 'decide' }       the owner approves, rejects or rewords a correction
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chat, ready, sql } from '../server/cloud.js';
 
 const answer = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const OWNER = process.env.OWNER_KEY?.length >= 12 ? process.env.OWNER_KEY : null, hash = (t) => createHash('sha256').update(t).digest();
-const isOwner = (r) => !!OWNER && timingSafeEqual(hash(r.headers.get('x-owner-key') ?? ''), hash(OWNER));
+const KEY = process.env.OWNER_KEY?.trim() ?? '', OWNER = KEY.length >= 4 ? KEY : null, hash = (t) => createHash('sha256').update(t).digest();
+// The owner's password may be short, so wrong tries are counted in the database, for everyone together: after 20 in a day no
+// password is accepted until the oldest is a day old. A try is written down before it is compared, so many at once do not get around it.
+const TRIES = 20;
+async function isOwner(r) {
+  if (!OWNER) return false; const id = randomUUID(), now = Date.now(), day = new Date(now - 864e5).toISOString();
+  const { changes } = await sql('INSERT INTO tries (id, at) SELECT ?, ? WHERE (SELECT COUNT(*) FROM tries WHERE at > ?) < CAST(? AS INTEGER)', id, new Date(now).toISOString(), day, TRIES);
+  if (!changes) throw Object.assign(new Error('Owner sign-in is locked after too many wrong passwords.'), { locked: true });
+  if (!timingSafeEqual(hash(r.headers.get('x-owner-key') ?? ''), hash(OWNER))) return false;
+  await sql('DELETE FROM tries WHERE id = ? OR at <= ?', id, day); return true;
+}
 const ours = (r) => ['same-origin', null].includes(r.headers.get('sec-fetch-site')); // only this site's own pages, so others do not spend its free answers
 const cut = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
 
@@ -82,19 +91,19 @@ async function decide(b) {
 }
 
 let checked; const works = () => checked ??= sql('SELECT 1 AS one').then(() => 'works', (e) => { console.error(e.message); setTimeout(() => { checked = null; }, 60000).unref(); return e.status ? `refused (${e.status})` : 'no answer'; });
-const failed = (e) => { console.error(e.message); return answer({ error: e.status === 429 ? 'The free answers for today are used up. They start again at midnight UTC.' : 'The guide’s AI service did not answer.' }, e.status === 429 ? 429 : 502); };
+const failed = (e) => { console.error(e.message); if (e.locked) return answer({ error: 'Too many wrong passwords. Sign-in is locked for up to a day.' }, 429); return answer({ error: e.status === 429 ? 'The free answers for today are used up. They start again at midnight UTC.' : 'The guide’s AI service did not answer.' }, e.status === 429 ? 429 : 502); };
 export async function GET(request) {
   if (!ours(request)) return answer({ error: 'Not allowed.' }, 403); const want = new URL(request.url, 'http://localhost').searchParams.get('want');
   // The last two say what is missing when the corrections are off.
-  if (want === 'status') return answer({ ai: ready, notes: ready && !!OWNER, ownerKey: OWNER ? 'set' : process.env.OWNER_KEY ? 'too short' : 'missing', database: ready ? await works() : 'not set up' });
-  if (want !== 'notes') return answer({ error: 'Bad request.' }, 400); if (tooMany(request, 'owner', 20)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); if (!isOwner(request)) return answer({ error: 'That key is not right.' }, 401); if (!ready) return answer({ error: 'The database is not set up yet.' }, 503);
-  try { return answer({ notes: (await sql('SELECT * FROM notes ORDER BY id DESC LIMIT 1000')).map((n) => ({ ...n, about: JSON.parse(n.about) })) }); } catch (e) { return failed(e); }
+  if (want === 'status') return answer({ ai: ready, notes: ready && !!OWNER, ownerKey: OWNER ? 'set' : KEY ? 'too short' : 'missing', database: ready ? await works() : 'not set up' });
+  if (want !== 'notes') return answer({ error: 'Bad request.' }, 400); if (tooMany(request, 'owner', 20)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); if (!ready) return answer({ error: 'The database is not set up yet.' }, 503);
+  try { if (!await isOwner(request)) return answer({ error: 'That key is not right.' }, 401); return answer({ notes: (await sql('SELECT * FROM notes ORDER BY id DESC LIMIT 1000')).map((n) => ({ ...n, about: JSON.parse(n.about) })) }); } catch (e) { return failed(e); }
 }
 export async function POST(request) {
   if (!ours(request)) return answer({ error: 'Not allowed.' }, 403); if (Number(request.headers.get('content-length')) > 40000) return answer({ error: 'That is too long.' }, 413);
   let b; try { b = JSON.parse(await request.text()); } catch { b = null; } if (!b || typeof b !== 'object') return answer({ error: 'Bad request.' }, 400);
   if (!['ask', 'note', 'decide'].includes(b.do)) return answer({ error: 'Bad request.' }, 400); if (!ready || (b.do !== 'ask' && !OWNER)) return answer({ error: 'This part of the guide is not set up yet.' }, 503);
-  const key = request.headers.has('x-owner-key'); if ((key || b.do === 'decide') && tooMany(request, 'owner', 60)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); const owner = key && isOwner(request);
+  const key = request.headers.has('x-owner-key'); if ((key || b.do === 'decide') && tooMany(request, 'owner', 60)) return answer({ error: 'Too many tries. Wait a minute.' }, 429); let owner; try { owner = key && await isOwner(request); } catch (e) { return failed(e); }
   if (b.do === 'decide' && !owner) return answer({ error: 'That key is not right.' }, 401); if (!owner && tooMany(request, b.do, b.do === 'ask' ? 12 : 4)) return answer({ error: 'That was a lot at once. Please wait a minute.' }, 429);
   try { return await (b.do === 'ask' ? ask(b) : b.do === 'note' ? note(b, owner) : decide(b)); } catch (e) { return failed(e); }
 }

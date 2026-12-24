@@ -52,7 +52,7 @@ To switch on the AI and the corrections, set these in Vercel (Settings, Environm
 |---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | From the Workers AI page of a free Cloudflare account |
 | `CLOUDFLARE_API_TOKEN` | A token with the permissions Workers AI Read, Workers AI Edit and D1 Edit |
-| `OWNER_KEY` | A long password of your own, at least 12 characters, for `/teach/` |
+| `OWNER_KEY` | A password of your own for `/teach/`, 4 characters or more; longer is safer. After 20 wrong tries in a day, sign-in is locked for up to a day |
 
 New values only count after the next deployment. `/api/guide?want=status` then shows whether the AI and the corrections are on.
 
