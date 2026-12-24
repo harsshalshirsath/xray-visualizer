@@ -194,6 +194,10 @@ for side in "LR":
     print("side", side, "mirrored" if mirrored else "same as film bones", f"{max(votes, len(es) - votes)}/{len(es)} bones agree")
     for e in es:
         m = e.pop("_try")[int(mirrored)][1]; e["fit"] = np.c_[m[2], m[3]].round(5).tolist(); print(f"  {e['name']:44s} mean {m[0]:.2f} mm, 95% under {m[1]:.2f} mm")
+# The kneecap is nearly the same on both halves, so it goes where the thigh bone carries it.
+for e in out:
+    if e["name"].endswith("patella (kneecap)"):
+        q = next(x["fit"] for x in out if x.get("key") == "femur" and x["side"] == e["side"]); on = meta["patella"]["on"]; e["key"] = "patella"; e["fit"] = [[*r[:3], round(r[3] + sum(a * b for a, b in zip(r, on)), 5)] for r in q]
 head = b"".join(x.tobytes() for x in V); head += b"\0" * (nv * 6 - len(head))
 if len(head) % 4: head += b"\0\0"  # keep the index block aligned
 dst = APP / "body"; dst.mkdir(exist_ok=True)

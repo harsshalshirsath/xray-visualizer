@@ -84,3 +84,9 @@ export async function hipThigh({ scout, view: v, joints, finds = [], run }) {
   const T = []; for (const x of [0.1, 0.25, 0.4, 0.6, 0.75, 0.9]) T.push(run('thigh', { close: true, angle: Math.PI / 2, spread: 0.6, body: [x * v.width, 0.12 * v.height], bodyReach: 70 }, v.spacing ?? null, T.length % 2));
   const t = (await Promise.all(T)).filter((q) => q && q.score >= 1.38 && q.fit.femur.shaft >= 0.7).sort((p, q) => q.score + q.fit.femur.shaft - p.score - p.fit.femur.shaft)[0]; return t ? { ...t, weak: true, good: true } : null;
 }
+// Front or side view of a leg. One look can be wrong, so the film is read in all four directions and the middle
+// of the four answers counts. In between, or without an answer, it is 'unsure'. eye: the upright reading, if there is one.
+export async function legView(scout, v, eye) {
+  const a = rot(v), b = rot(a), c = rot(b), look = (q) => scout(q.gray, q.width, q.height), side = (e) => e.view === 'side' ? e.viewSure : 1 - e.viewSure;
+  try { const L = [eye ?? await look(v), ...await Promise.all([a, b, c].map(look))].map(side).sort((p, q) => p - q), m = (L[1] + L[2]) / 2; return m > 0.5 ? 'side' : m < 0.1 ? 'front' : 'unsure'; } catch (e) { console.error(e); return 'unsure'; }
+}

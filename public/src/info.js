@@ -18,6 +18,7 @@ const FIXED = {
   tibia: ['Tibia', 'Tibia', 'Lower leg', 'The shin bone, which carries most of the body weight between knee and ankle.', 'Close to the skin, so open fractures are common. Watch for compartment syndrome.'],
   fibula: ['Fibula', 'Fibula', 'Lower leg', 'Slender outer bone of the lower leg. Its lower end is the lateral malleolus.', 'With an ankle injury, look for a break high up near the knee (Maisonneuve). The common peroneal nerve winds round its neck.'],
   femur: ['Femur', 'Femur', 'Thigh', 'The longest and strongest bone in the body.', 'A shaft fracture means a high-energy injury and serious blood loss. Always image the hip and knee as well.'],
+  patella: ['Patella (kneecap)', 'Patella', 'Knee', 'Small bone in the tendon at the front of the knee. It gives the thigh muscle more leverage when the knee is straightened.', 'Hard to see from the front, because the thigh bone lies behind it. A side view or a skyline view shows a break better. Check whether the leg can still be lifted straight.'],
   humerus: ['Humerus', 'Humerus', 'Upper arm', 'The upper arm bone, between shoulder and elbow.', 'With a shaft fracture, check the radial nerve, which runs close against the back of the shaft: can the wrist be lifted?'],
   scapula: ['Scapula (shoulder blade)', 'Scapula', 'Shoulder', 'Flat bone behind the ribs. Its socket holds the head of the upper arm bone.', 'It takes a strong force to break it, so look for broken ribs and a lung injury as well.'],
   clavicle: ['Clavicle (collarbone)', 'Clavicle', 'Shoulder', 'The strut between the breastbone and the shoulder. One of the most often broken bones.', 'Most breaks are in the middle third. Check the skin over the break, and the nerves and blood vessels to the arm.'],
@@ -66,7 +67,7 @@ export function boneInfo(key) {
   };
 }
 
-export const GROUPS = ['Shoulder', 'Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Thigh', 'Pelvis', 'Tarsals', 'Metatarsals', 'Toes'];
+export const GROUPS = ['Shoulder', 'Upper arm', 'Forearm', 'Carpals, proximal row', 'Carpals, distal row', 'Metacarpals', 'Proximal phalanges', 'Middle phalanges', 'Distal phalanges', 'Lower leg', 'Knee', 'Thigh', 'Pelvis', 'Tarsals', 'Metatarsals', 'Toes'];
 
 // ---------- where the break is ----------
 

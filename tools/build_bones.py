@@ -311,8 +311,6 @@ for k in ("humerus", "femur"):
     i = list(bones).index(k); v = np.frombuffer(blobs[3 * i][:bones[k]["v"] * 6], "<i2").reshape(-1, 3) / 100; t = v[v[:, 1] < v[:, 1].min() + 48]
     c, r = ball(t, [t[:, 0].min() + 24, t[:, 1].min() + 24, t[t[:, 0] < t[:, 0].min() + 30][:, 2].mean()]); bones[k]["head"] = [round(float(x), 2) for x in (*c, r)]; print(k, "head", bones[k]["head"])
 
-OUT.mkdir(parents=True, exist_ok=True)
-(OUT / "bones.bin").write_bytes(b"".join(blobs))
 # ---- bent elbow, seen from the side --------------------------------------------
 # The elbow is a hinge. Its axis is fitted to the joint surfaces of the upper arm bone that lie against the ulna and the
 # radius. Each bone gets, for several small turns, the matrix that carries its stored shape into a frame with the hinge
@@ -361,5 +359,20 @@ for pro in (0, -45, -90, -135):
     for t in (-15, 0, 15):
         R = yaw(t) @ Rf; side("ulna", f"{pro},{t}", R, -R @ hinge); Q = about(w, np.radians(pro)); R2 = yaw(t) @ Q @ Rf; side("radius", f"{pro},{t}", R2, -R2 @ hinge + yaw(t) @ (top - Q @ top))
 
+# ---- kneecap -----------------------------------------------------------------
+# It lies in front of the lower end of the thigh bone and hardly shows on a front view, so it is not matched to the film.
+# "on" is its middle in the thigh bone's own stored frame: it is carried along with that bone.
+def seated(k, dense):
+    """Rotation and shift that carry the stored shape of a bone back into the body."""
+    i = list(bones).index(k); own = np.frombuffer(blobs[3 * i][:bones[k]["v"] * 6], "<i2").reshape(-1, 3) / 100; near = cKDTree(dense); R, t = np.eye(3), dense.mean(0) - own.mean(0)
+    for _ in range(80):
+        z = dense[near.query(own @ R.T + t)[1]]; U, _, Vt = np.linalg.svd((own - own.mean(0)).T @ (z - z.mean(0))); R = Vt.T @ np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))]) @ U.T; t = z.mean(0) - R @ own.mean(0)
+    return R, t, near.query(own @ R.T + t)[0].mean()
+thigh = load(LEG["femur"]); thigh.apply_transform(L); R, t, off = seated("femur", trimesh.sample.sample_surface(thigh, 60000, seed=1)[0]); print("femur back in the body, mean error", round(off, 2), "mm")
+m = load(LEG["patella"]); m.apply_transform(L); m = refine(m, 1.6); m.vertices = (m.vertices - t) @ R; at = m.bounds.mean(0)
+add("patella", "knee", m, [[0, 0, 0], [0, 0, 0]], None); bones["patella"]["on"] = np.round(at, 2).tolist(); print("kneecap on the femur", bones["patella"]["on"])
+
+OUT.mkdir(parents=True, exist_ok=True)
+(OUT / "bones.bin").write_bytes(b"".join(blobs))
 (OUT / "bones.json").write_text(json.dumps(bones, separators=(",", ":")))
 print("bin MB", round(offset / 1e6, 2))
