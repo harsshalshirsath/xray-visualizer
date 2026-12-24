@@ -40,12 +40,21 @@ function placeBeside(q, mm) {
   return Object.fromEntries(Object.entries(q.maps).map(([k, f]) => { const { u, meta: b } = besideBone(k, q.view), put = ([X, Y]) => { const x = u[1] * X + u[0] * Y, y = u[1] * Y - u[0] * X; return [f.ax * x + f.bx * y + f.tx, f.ay * x + f.by * y + f.ty]; }, o = put([0, 0]), e = put([1, 0]); return [k, { P: put(b.p), D: put(b.d), w: Math.hypot(e[0] - o[0], e[1] - o[1]) * mm }]; }));
 }
 // They were matched for one side of the body, so they go when the other side is chosen.
-function dropBeside() { if (!S.turned) return; for (const k of Object.keys(S.placements).filter(isBeside)) { delete S.placements[k]; delete S.broken[k]; viewer.removeBone(k); S.fractures = S.fractures.filter((f) => f.bone !== k); if (S.selected === k) S.selected = null; } S.turned = null; S.active = 0; }
-let turnedShape = null; const shapeOf = (key) => { if (isBeside(key)) return besideBone(key, S.turned).geo; if (S.part === 'foot') return S.roll ? turnFoot(key, S.roll) : B.geometry(key); const g = B.geometry(key); return S.part === 'elbow' && key === 'humerus' ? turnedShape ??= { ...g, pos: g.pos.map((v, i) => i % 3 === 1 ? v : -v) } : g; };
+function dropBeside() { if (!S.turned || S.part === 'elbow') return; for (const k of Object.keys(S.placements).filter(isBeside)) { delete S.placements[k]; delete S.broken[k]; viewer.removeBone(k); S.fractures = S.fractures.filter((f) => f.bone !== k); if (S.selected === k) S.selected = null; } S.turned = null; S.active = 0; }
+// A bent elbow is seen from the side. view: turn of the upper arm bone | turns of the forearm. Each bone is carried into a frame with the hinge at 0.
+const isBent = (key, view = S.turned) => !!view?.includes('|') && !!B.meta[key]?.side;
+function sideBone(key, view) {
+  const v = view.split('|')[key === 'humerus' ? 0 : 1], id = `${key} side ${v}`; if (besides.has(id)) return besides.get(id);
+  const { side, ...m } = B.meta[key], q = side[v], M = q.m, g = B.geometry(key), pos = new Float32Array(g.pos.length), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < pos.length; i += 3) for (let j = 0; j < 3; j++) { const x = pos[i + j] = M[j * 4] * g.pos[i] + M[j * 4 + 1] * g.pos[i + 1] + M[j * 4 + 2] * g.pos[i + 2] + M[j * 4 + 3]; lo[j] = Math.min(lo[j], x); hi[j] = Math.max(hi[j], x); }
+  const mid = (t) => { const a = q.outline.filter(t); return a.reduce((s, p) => s + p[0], 0) / a.length; }, r = { geo: { ...g, pos }, at: [M[3], M[7], M[11]], R: [0, 1, 2].map((j) => M.slice(j * 4, j * 4 + 3)), meta: { ...m, outline: q.outline, bounds: [lo, hi], p: [mid((a) => a[1] < lo[1] + 8), lo[1]], d: [mid((a) => a[1] > hi[1] - 8), hi[1]] } }; besides.set(id, r); return r;
+}
+const bentMeta = (view) => Object.fromEntries(PARTS.elbow[1].map((k) => [k, sideBone(k, view).meta]));
+let turnedShape = null; const shapeOf = (key) => { if (isBent(key)) return sideBone(key, S.turned).geo; if (isBeside(key)) return besideBone(key, S.turned).geo; if (S.part === 'foot') return S.roll ? turnFoot(key, S.roll) : B.geometry(key); const g = B.geometry(key); return S.part === 'elbow' && key === 'humerus' ? turnedShape ??= { ...g, pos: g.pos.map((v, i) => i % 3 === 1 ? v : -v) } : g; };
 // The foot's bones keep their places in one foot. Turned about its length, each has another outline.
 const footViews = {}, footMeta = (roll) => footViews[roll] ??= Object.fromEntries(PARTS.foot[1].map((k) => { const { views, ...b } = B.meta[k]; return [k, { ...b, ...views[roll] }]; }));
 const turnedFeet = new Map(), turnFoot = (key, roll) => { const id = `${key}${roll}`; if (!turnedFeet.has(id)) { const g = B.geometry(key), c = Math.cos(roll * Math.PI / 180), s = Math.sin(roll * Math.PI / 180), pos = new Float32Array(g.pos.length); for (let i = 0; i < pos.length; i += 3) { pos[i] = c * g.pos[i] - s * g.pos[i + 2]; pos[i + 1] = g.pos[i + 1]; pos[i + 2] = s * g.pos[i] + c * g.pos[i + 2]; } turnedFeet.set(id, { ...g, pos }); } return turnedFeet.get(id); };
-const metaFor = (part = S.part) => S.turned && (part === 'upper' || part === 'thigh') ? { ...B.meta, ...Object.fromEntries(Object.keys(B.meta).filter((k) => isBeside(k) && B.meta[k].region === (part === 'upper' ? 'girdle' : 'pelvis')).map((k) => [k, besideBone(k, S.turned).meta])) } : part === 'foot' ? { ...B.meta, ...footMeta(S.roll ?? 0) } : part === 'elbow' ? { ...B.meta, ...wholeForearm, humerus: turnedHumerus } : part === 'forearm' ? { ...B.meta, ...wholeForearm } : B.meta;
+const metaFor = (part = S.part, turned = S.turned) => turned && (part === 'upper' || part === 'thigh') ? { ...B.meta, ...Object.fromEntries(Object.keys(B.meta).filter((k) => isBeside(k) && B.meta[k].region === (part === 'upper' ? 'girdle' : 'pelvis')).map((k) => [k, besideBone(k, turned).meta])) } : part === 'foot' ? { ...B.meta, ...footMeta(S.roll ?? 0) } : part === 'elbow' && turned ? { ...B.meta, ...bentMeta(turned) } : part === 'elbow' ? { ...B.meta, ...wholeForearm, humerus: turnedHumerus } : part === 'forearm' ? { ...B.meta, ...wholeForearm } : B.meta;
 
 const viewer = new Viewer($('#three'), { onPick: (k) => S.placements && select(k), onHover: (k) => { if (viewer.hover !== k) { viewer.hover = k; if (viewer.names !== 'all') viewer.dirty = true; } } });
 const film = new FilmView($('#film'), {
@@ -55,10 +64,10 @@ const film = new FilmView($('#film'), {
 
 // ---------- depth: how far each bone sits in front of or behind the wrist ----------
 
-const facing = () => S.part === 'elbow' ? -1 : S.part === 'hand' || S.part === 'forearm' || S.part === 'foot' ? S.mirror * (S.hand === 'L' ? -1 : 1) : 1;
+const facing = () => S.part === 'elbow' && !S.turned ? -1 : S.part === 'hand' || S.part === 'forearm' || S.part === 'foot' ? S.mirror * (S.hand === 'L' ? -1 : 1) : 1;
 function depth(key) {
   const b = metaFor()[key], r = b.rest, at = (y) => r[0][2] + (r[1][2] - r[0][2]) * (y - b.bounds[0][1]) / (b.bounds[1][1] - b.bounds[0][1]);
-  if (S.part === 'foot') return [0, 0];
+  if (S.part === 'foot' || isBent(key)) return [0, 0];
   if (isBeside(key)) { const z = B.meta[S.part === 'upper' ? 'humerus' : 'femur'].head[2] - besideBone(key, S.turned).at[2] * (S.placements[key].w ?? 1); return [z, z]; } // level with the round head of the joint
   if (S.part === 'elbow') return key === 'humerus' ? [-3, -3] : key === 'radius' ? [-2, -2] : [-4, -4];
   // Depths are counted from the middle of the limb, so the bones stand close to the film.
@@ -285,6 +294,19 @@ async function processOne() {
     }
     await finds(); if (!live()) return; const fine = f.part.fine ?? {}, saw = (n) => at.some((q) => q.joint === n && q.sure >= 0.5), low = !saw('knee') && (saw('ankle') || fine.foot > fine.leg); noFit(saw('knee') ? 'a knee' : low ? 'an ankle or foot' : 'a leg', 'leg', low ? 'foot' : 'leg'); return;
   }
+  // A bent elbow from the side: the joint is a hinge, so all three bones are placed about it.
+  if (!L && f.eye && f.eye.view === 'side') {
+    const big = Math.max(f.v.width, f.v.height), J = f.eye.joints, e = J.filter((q) => q.joint === 'elbow' && q.sure >= 0.12)[0], wr = e?.sure >= 0.4 && J.filter((q) => q.joint === 'wrist' && q.sure >= 0.3 && Math.hypot(q.x - e.x, q.y - e.y) > 0.2 * big)[0];
+    if (e) {
+      show('This is an elbow from the side. Placing the upper arm bone, radius and ulna.'); let r = null; const { elbowOk, closeOk, CLOSE, layElbow } = await import('./elbow.js'), side = (k) => B.meta[k].side, at = Object.fromEntries(Object.entries(side('ulna')).map(([v, q]) => [v, [...q.c, ...side('radius')[v].c]]));
+      const views = { humerus: Object.fromEntries(Object.entries(side('humerus')).map(([v, q]) => [v, q.c])), fore: at }, fit = (span) => within(work({ job: 'elbow', views, joint: { at: [e.x, e.y], wrist: wr ? [wr.x, wr.y] : null, mm: f.v.spacing ?? null, span }, gray: f.v.gray, w: f.v.width, h: f.v.height }), 90, 'The elbow fit');
+      let good = false; try { if (!wr) { r = await fit(CLOSE); good = closeOk(r); } if (!good && e.sure >= 0.4) { r = await fit(); good = elbowOk(r, !!wr); } } catch (x) { console.error(x); } if (!live()) return;
+      if (good) {
+        S.part = 'elbow'; S.turned = `${r.vh}|${r.vf}`; Object.assign(S, { placements: layElbow(r, bentMeta(S.turned)), mirror: -r.m, read: { votes, joints: J, elbow: true, bent: r.bent, score: r.s, fit: r.fit } });
+        legSide(); S.film.mmPerPx = f.v.spacing ?? 1 / r.k; film.focus = null; film.fit(); sync(); rebuild(); setView('film'); ui(); await finds(); const cut = await cutFinds(); if (live()) report(cut, false, false, true); return;
+      }
+    }
+  }
   // A straight elbow from the front: all three bones. Otherwise the forearm is tried on its own.
   if (!L && !(top && end) && f.eye && (f.part.fine?.elbow ?? 0) > (f.part.fine?.hand ?? 0)) {
     show('This is an elbow. Placing the upper arm bone, radius and ulna.'); let r = null; const M = { ...metaFor('forearm') }; try { const { straightElbow } = await import('./arm.js'); r = await within(straightElbow({ view: f.v, joints: f.eye.joints, bones: M, run: search }), 120, 'The elbow fit'); } catch (e) { console.error(e); } if (!live()) return;
@@ -434,7 +456,7 @@ const HINT = { radius: 'the bone on the thumb side, wide at the wrist', ulna: 't
 const slim = (b) => ({ p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region });
 function askEnds(part, n = 0) {
   if (part === 'limb') part = 'leg'; if (part === 'elbow') part = 'forearm';
-  const keys = PARTS[part][1], k = keys[n >> 1]; S.part = part; S.placements = null; S.fractures = []; if (!n) { S.mirror = 1; preview(part); film.setMode('ends'); }
+  const keys = PARTS[part][1], k = keys[n >> 1]; S.part = part; S.turned = null; S.placements = null; S.fractures = []; if (!n) { S.mirror = 1; preview(part); film.setMode('ends'); }
   guide(`These are standard bones, not matched to your film yet. <b>Tap ${n + 1} of ${keys.length * 2}</b> on the film to match them.`);
   sync(); ui(); say(`<b>Tap ${n + 1} of ${keys.length * 2}.</b> Tap the middle of the <b>${ENDS[part][n % 2]} end of the ${k}</b>, ${HINT[k]}.`, [...(n ? [['Start again', () => askEnds(part)]] : []), ['Place by hand', () => manual(part)], ...(part === 'thigh' || part === 'upper' ? [] : [['Let the app guess', () => placeLong(part)]])]);
 }
@@ -460,7 +482,7 @@ function legSide() { if (S.part === 'foot') S.hand = S.mirror < 0 ? 'L' : 'R'; i
 const SIDES = () => S.part === 'foot' ? [['Right foot', () => hand('R')], ['Left foot', () => hand('L')]] : S.part === 'hand' || S.part === 'forearm' ? [['Right hand', () => hand('R')], ['Left hand', () => hand('L')]] : S.part === 'upper' || S.part === 'elbow' ? [['Right arm', () => hand('R')], ['Left arm', () => hand('L')]] : [['Right leg', () => hand('R')], ['Left leg', () => hand('L')]];
 
 function manual(part) {
-  S.part = part; const m = metaFor(), W = S.film.width, H = S.film.height; S.mirror = 1; S.placements = {};
+  S.part = part; S.turned = null; const m = metaFor(), W = S.film.width, H = S.film.height; S.mirror = 1; S.placements = {};
   if (part === 'hand') {
     const T = B.template.bones, k = S.film.mmPerPx = S.spacing ?? 190 / (0.8 * Math.max(W, H)), all = Object.values(T).flatMap((t) => [t.P, t.D]).filter((p) => p[1] > -40);
     const mid = [0, 1].map((i) => (Math.min(...all.map((p) => p[i])) + Math.max(...all.map((p) => p[i]))) / 2), at = (p) => [W / 2 + (p[0] - mid[0]) / k, H / 2 - (p[1] - mid[1]) / k];
@@ -478,7 +500,7 @@ function afterPlace(good) {
   say(good ? 'All 29 bones are placed. Check the outlines, choose which hand it is, then draw along the break.' : 'The bones are placed, but some outlines do not sit well on this film. Check them, and drag any that are off with “Adjust a bone” in Advanced.',
     [['Right hand', () => hand('R')], ['Left hand', () => hand('L')], ['Mark the break', () => { say(null); startTrace(); }, true]], !good);
 }
-function hand(h) { if (h !== S.hand) dropBeside(); S.hand = h; if (['thigh', 'limb', 'upper'].includes(S.part)) S.mirror = h === 'L' ? -1 : 1; if (S.part === 'elbow') S.mirror = h === 'L' ? 1 : -1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
+function hand(h) { if (h !== S.hand) dropBeside(); S.hand = h; if (['thigh', 'limb', 'upper'].includes(S.part)) S.mirror = h === 'L' ? -1 : 1; if (S.part === 'elbow' && !S.turned) S.mirror = h === 'L' ? 1 : -1; rebuild(); setView('film'); ui(); $$('#film-msg button').forEach((b) => b.classList.toggle('primary', b.textContent.startsWith(h === 'R' ? 'Right' : 'Left'))); }
 
 const workers = []; let wid = 0; const strip = (m) => Object.fromEntries(Object.entries(m).filter(([, b]) => b.region === 'hand').map(([k, b]) => [k, { p: b.p, d: b.d, rest: b.rest, outline: b.outline, bounds: b.bounds, region: b.region }]));
 function work(msg, onProgress, lane = 0) {
@@ -687,7 +709,7 @@ function restoreFilm(f, bone) {
 async function openBody() {
   if (body) { await body.ready; body.refresh(); return; }
   const { BodyMap } = await import('./body.js');
-  body ??= new BodyMap($('#body-map'), { metaFor, spunFor: (k, view) => view && isBeside(k) ? besideBone(k, view).R : null, samples: SAMPLES, person: () => S.person, snapshot, restore: restoreFilm, openTab: setTab, scan: () => scan }); await body.ready;
+  body ??= new BodyMap($('#body-map'), { metaFor, spunFor: (k, view) => !view ? null : isBeside(k) ? besideBone(k, view).R : isBent(k, view) ? Object.assign([...sideBone(k, view).R], { at: sideBone(k, view).at }) : null, samples: SAMPLES, person: () => S.person, snapshot, restore: restoreFilm, openTab: setTab, scan: () => scan }); await body.ready;
 }
 // Puts the break on the open X-ray onto the whole skeleton.
 async function toBody() { setMode('advanced'); await setTab('body'); await openBody(); $('#body-map [data-do=current]')?.click(); }

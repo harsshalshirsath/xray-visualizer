@@ -313,5 +313,53 @@ for k in ("humerus", "femur"):
 
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "bones.bin").write_bytes(b"".join(blobs))
+# ---- bent elbow, seen from the side --------------------------------------------
+# The elbow is a hinge. Its axis is fitted to the joint surfaces of the upper arm bone that lie against the ulna and the
+# radius. Each bone gets, for several small turns, the matrix that carries its stored shape into a frame with the hinge
+# at 0, x to the front of the arm and y down the bone. The radius is also turned about the ulna, as the hand turns.
+from scipy.optimize import least_squares
+from scipy.spatial import cKDTree
+arm = {"humerus": load(ARM["humerus"]), "radius": load(HAND["radius"]), "ulna": load(HAND["ulna"])}
+for m in arm.values(): m.apply_transform(L)
+dense = {k: trimesh.sample.sample_surface(m, 60000, seed=1)[0] for k, m in arm.items()}
+low = dense["humerus"]; low = low[low[:, 1] > low[:, 1].max() - 45]; mid = low.mean(0)
+def touching(k):
+    d = cKDTree(dense[k]).query(low)[0]; return low[d < max(d.min() + 2, 3.5)]
+tu, tr = touching("ulna"), touching("radius")
+def hinge_error(p):
+    a = unit(np.array([1, p[0], p[1]])); c = np.array([mid[0], p[2], p[3]]); d = lambda q: np.linalg.norm(np.cross(q - c, a), axis=1)
+    return np.r_[(d(tu) - p[4]) / np.sqrt(len(tu)), (d(tr) - p[5]) / np.sqrt(len(tr)), 0.5 * p[0], 0.5 * p[1]]
+p = least_squares(hinge_error, [0, 0, mid[1] + 5, mid[2], 10, 11], loss="soft_l1").x
+axis, hinge = unit(np.array([1, p[0], p[1]])), np.array([mid[0], p[2], p[3]]); print("elbow hinge", axis.round(3), hinge.round(1))
+def side_frame(v):
+    y = np.linalg.svd(v - v.mean(0), full_matrices=False)[2][0]; y = y * np.sign(y[1]); y = unit(y - (y @ axis) * axis); x = np.cross(y, axis); x = x if x[2] > 0 else -x; return np.array([x, y, np.cross(x, y)])
+def about(w, t):
+    k = np.array([[0, -w[2], w[1]], [w[2], 0, -w[0]], [-w[1], w[0], 0]]); return np.eye(3) + np.sin(t) * k + (1 - np.cos(t)) * k @ k
+def yaw(t): t = np.radians(t); return np.array([[np.cos(t), 0, np.sin(t)], [0, 1, 0], [-np.sin(t), 0, np.cos(t)]])
+Rh, Rf = side_frame(arm["humerus"].vertices), side_frame(arm["ulna"].vertices)
+r, u = (arm["radius"].vertices - hinge) @ Rf.T, (arm["ulna"].vertices - hinge) @ Rf.T
+top, low = r[r[:, 1] < r[:, 1].min() + 8].mean(0), u[u[:, 1] > u[:, 1].max() - 10].mean(0); w = unit(low - top)
+def side(k, name, R, t):
+    """R, t carry the body frame into the side view."""
+    i = list(bones).index(k); b = bones[k]; own = np.frombuffer(blobs[3 * i][:b["v"] * 6], "<i2").reshape(-1, 3) / 100; faces = np.frombuffer(blobs[3 * i + 2][:b["t"] * 6], "<u2").reshape(-1, 3)
+    A = own_to_body[k]; M = R @ A[0]; o = R @ A[1] + t; q = own @ M.T + o; m = trimesh.Trimesh(q, faces, process=False)
+    b.setdefault("side", {})[name] = {"m": [round(float(x), 5) for x in np.c_[M, o].ravel()], "outline": np.round(outline(q, faces), 1).tolist(), "c": [round(x, 1) if j % 4 < 2 else x for j, x in enumerate(grazed(m, np.eye(3), 5.0, 1.6))]}
+own_to_body = {}
+for k in arm:
+    i = list(bones).index(k); own = np.frombuffer(blobs[3 * i][:bones[k]["v"] * 6], "<i2").reshape(-1, 3) / 100; A, best = None, 9
+    near = cKDTree(dense[k]); pa, pb = own - own.mean(0), arm[k].vertices - dense[k].mean(0); ea, eb = np.linalg.svd(pa, full_matrices=False)[2], np.linalg.svd(dense[k] - dense[k].mean(0), full_matrices=False)[2]
+    for s1 in (1, -1):
+        for s2 in (1, -1):
+            E = np.array([s1 * ea[0], s2 * ea[1], np.cross(s1 * ea[0], s2 * ea[1])]); F = np.array([eb[0], eb[1], np.cross(eb[0], eb[1])]); R = F.T @ E; t = dense[k].mean(0) - R @ own.mean(0)
+            for _ in range(40):
+                q = own @ R.T + t; z = dense[k][near.query(q)[1]]; U, _, Vt = np.linalg.svd((own - own.mean(0)).T @ (z - z.mean(0))); D = np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))]); R = Vt.T @ D @ U.T; t = z.mean(0) - R @ own.mean(0)
+            e = near.query(own @ R.T + t)[0].mean()
+            if e < best: best, A = e, (R, t)
+    own_to_body[k] = A; print(k, "back in the body, mean error", round(best, 2), "mm")
+for t in (-20, -10, 0, 10, 20): R = yaw(t) @ Rh; side("humerus", str(t), R, -R @ hinge)
+for pro in (0, -45, -90, -135):
+    for t in (-15, 0, 15):
+        R = yaw(t) @ Rf; side("ulna", f"{pro},{t}", R, -R @ hinge); Q = about(w, np.radians(pro)); R2 = yaw(t) @ Q @ Rf; side("radius", f"{pro},{t}", R2, -R2 @ hinge + yaw(t) @ (top - Q @ top))
+
 (OUT / "bones.json").write_text(json.dumps(bones, separators=(",", ":")))
 print("bin MB", round(offset / 1e6, 2))

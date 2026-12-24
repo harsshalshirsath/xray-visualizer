@@ -131,11 +131,11 @@ export class BodyMap {
 
   // Every break on one X-ray becomes one injury. film: { case, gray, width, height, spacing, side, name }
   addFilm(film) {
-    const c = film.case, meta = this.app.metaFor(c.part), made = [], same = this.list.filter((j) => j.film?.id && j.film.id === film.id); this.list = this.list.filter((j) => !same.includes(j));
+    const c = film.case, meta = this.app.metaFor(c.part, c.turned ?? null), made = [], same = this.list.filter((j) => j.film?.id && j.film.id === film.id); this.list = this.list.filter((j) => !same.includes(j));
     const by = new Map(); for (const f of c.fractures) by.set(f.bone, [...(by.get(f.bone) ?? []), f]);
     for (const [bone, fs] of by) {
       const pl = c.placements[bone], onBone = (l, mirror) => localLine(meta[bone], pl, l, { width: c.width, height: c.height, mmPerPx: c.mmPerPx }, mirror), line = (f, mirror) => onBone(f.line, mirror);
-      const arm = ['hand', 'forearm', 'elbow', 'foot'].includes(c.part), back = meta[bone].turned ? -1 : 1, face = back * (c.part === 'elbow' ? -1 : arm ? c.mirror * (c.hand === 'L' ? -1 : 1) : 1);
+      const arm = ['hand', 'forearm', 'elbow', 'foot'].includes(c.part), back = meta[bone].turned ? -1 : 1, face = back * (c.part === 'elbow' && !c.turned ? -1 : arm ? c.mirror * (c.hand === 'L' ? -1 : 1) : 1);
       // The skeleton's bone is straight, so the bend that made the bone follow the film is taken out again.
       const straight = (l, mirror) => onBone(l, mirror).map(([x, y]) => { const [shift, wide] = bendAt(pl.bend, y); return [back * (x - shift) / wide, y]; });
       const cut = (f, mirror) => { const a = straight(f.line, mirror), b = f.far ? straight(f.far, mirror) : null; return b && f.farInFront ? { line: b, far: a, face } : { line: a, far: b, face }; };
@@ -151,7 +151,7 @@ export class BodyMap {
     // A leg is filmed from the front, so the side alone decides whether the bone is mirrored.
     j.lines = j.linesFor(j.arm ? j.mirror : j.side === 'L' ? -1 : 1);
     // A foot turned about its length on the film is turned back first.
-    const c = Math.cos((j.roll ?? 0) * Math.PI / 180), s = Math.sin((j.roll ?? 0) * Math.PI / 180), M = j.roll ? p.fit.map(([x, y, z, t]) => [x * c - z * s, y, x * s + z * c, t]) : j.spun ? p.fit.map((q) => [...j.spun.map((u) => u[0] * q[0] + u[1] * q[1] + u[2] * q[2]), q[3]]) : p.fit;
+    const c = Math.cos((j.roll ?? 0) * Math.PI / 180), s = Math.sin((j.roll ?? 0) * Math.PI / 180), M = j.roll ? p.fit.map(([x, y, z, t]) => [x * c - z * s, y, x * s + z * c, t]) : j.spun ? p.fit.map((q) => [...j.spun.map((u) => u[0] * q[0] + u[1] * q[1] + u[2] * q[2]), q[3]]).map((q) => j.spun.at ? [q[0], q[1], q[2], q[3] - q[0] * j.spun.at[0] - q[1] * j.spun.at[1] - q[2] * j.spun.at[2]] : q) : p.fit;
     j.segs = j.lines.flatMap((l) => breakSegments(g.attributes.position.array, g.index.array, M, l));
     const l = j.lines[0].line, mid = [(l[0][0] + l.at(-1)[0]) / 2, (l[0][1] + l.at(-1)[1]) / 2]; j.at = j.segs.length ? [0, 1, 2].map((c) => j.segs.reduce((t, q) => t + q[0][c] + q[1][c], 0) / j.segs.length / 2) : put(M, mid); return j;
   }
